@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import type { DetectedMeeting } from '../../shared/types'
 import { micwatchPath } from '../setup/binaries'
-import { callsInWindows, isBrowser, type CallIdentity, type WindowInfo } from './calls'
+import { callsInWindows, isBrowser, meetingTitles, type CallIdentity, type WindowInfo } from './calls'
 import { watchHelper, watchMac } from './mac'
 import { parseWinReport, pollWindows } from './windows'
 
@@ -38,6 +38,8 @@ export interface DetectorEvents {
   end: [CallInfo]
   /** Saiu de uma chamada e entrou em outra no mesmo app. */
   switch: [CallInfo, CallInfo]
+  /** Mudou quem está com o microfone ou os títulos das janelas de reunião (para o histórico). */
+  signals: [{ apps: string[]; windows?: string[] }]
 }
 
 interface Call {
@@ -65,6 +67,7 @@ export class MeetingDetector extends EventEmitter<DetectorEvents> {
   private current: DetectedMeeting[] = []
   /** undefined: este sistema não informa as janelas (Mac, helper antigo). */
   private windows: WindowInfo[] | undefined
+  private lastSignals = ''
 
   constructor(private isMuted: (appId: string) => boolean = () => false) {
     super()
@@ -75,6 +78,7 @@ export class MeetingDetector extends EventEmitter<DetectorEvents> {
     this.windows = windows
     this.trackWindows(windows ?? [], now)
     const ids = new Set(active.map((a) => a.appId))
+    this.reportSignals(active, windows)
 
     for (const app of active) {
       const seen = this.identities(app.appId, now)
@@ -115,6 +119,15 @@ export class MeetingDetector extends EventEmitter<DetectorEvents> {
         this.emit('end', call.info)
       }
     }
+  }
+
+  private reportSignals(active: DetectedMeeting[], windows: WindowInfo[] | undefined): void {
+    const apps = [...new Set(active.map((a) => a.appName))].sort()
+    const titles = windows ? meetingTitles(windows) : undefined
+    const key = JSON.stringify([apps, titles])
+    if (key === this.lastSignals) return
+    this.lastSignals = key
+    this.emit('signals', { apps, windows: titles })
   }
 
   private begin(app: DetectedMeeting, seen: CallIdentity[], now: number, emit = true): Call {

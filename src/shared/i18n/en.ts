@@ -1,4 +1,5 @@
 // English strings. `pt.ts` must have exactly the same shape (checked by the type system).
+import type { ActivityEvent } from '../types'
 
 export const en = {
   months: ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'],
@@ -200,8 +201,18 @@ export const en = {
     askAgain: 'Ask again',
     liveTranscription: 'Transcribe during the meeting',
     liveTranscriptionHint: 'The note is ready right after the call ends. Uses half the processor while you are in the call',
-    keepAudio: 'Keep the audio after transcribing',
-    keepAudioHint: 'When off, the audio is deleted once the note is ready',
+    keepAudio: 'Keep the audio',
+    keepAudioHint: 'Lets you transcribe a meeting again. About 45 MB per hour of meeting',
+    audioNow: 'Delete when the note is ready',
+    audioDays: (n: number) => `For ${n} days`,
+    audioForever: 'Forever',
+    activity: 'Detection history',
+    activityHint: 'What the app saw and did with each call. Useful when a meeting was not recorded',
+    activityShow: 'Show',
+    activityHide: 'Hide',
+    activityCopy: 'Copy',
+    activityCopied: 'Copied',
+    activityEmpty: 'Nothing yet.',
     separateVoices: 'Tell “Others” voices apart',
     separateVoicesHint: 'Each person becomes Others 1, Others 2… Runs on this computer at no cost; takes about 1/10 of the meeting length',
     drawFlows: 'Draw the workflow',
@@ -317,7 +328,12 @@ export const en = {
     autoStarted: (app: string, title?: string) => (title ? `Recording the meeting "${title}" (${app}).` : `Recording the ${app} meeting.`),
     switched: (app: string, title?: string) => (title ? `New meeting in ${app}: "${title}". The previous one became a separate note.` : `New meeting in ${app}. The previous one became a separate note.`),
     summaryRetried: (n: number) => (n === 1 ? 'Back online: the missing summary was generated.' : `Back online: ${n} missing summaries were generated.`),
-    recovered: (n: number) => (n === 1 ? 'An interrupted recording was recovered and is being processed.' : `${n} interrupted recordings were recovered and are being processed.`)
+    recovered: (n: number) => (n === 1 ? 'An interrupted recording was recovered and is being processed.' : `${n} interrupted recordings were recovered and are being processed.`),
+    rendererRecovered: 'The recording got stuck and was restarted. What was recorded so far became a note.',
+    startFailed: (app: string, err: string | null) =>
+      `Could not record the ${app || 'meeting'} call${err ? `: ${err}` : ''}. Open TalkFlowBy and press Record.`,
+    micLost: 'The microphone disconnected. Trying to reconnect; the call audio is still being recorded.',
+    micRestored: 'Microphone back. Recording continues.'
   },
 
   update: {
@@ -325,6 +341,34 @@ export const en = {
     ready: (v: string) => `Version ${v} is ready`,
     download: 'Download',
     restart: 'Restart to update'
+  },
+
+  /** Linhas do histórico de detecção. */
+  activity: {
+    describe: (e: ActivityEvent): string => {
+      const what = e.title ? `"${e.title}" (${e.app ?? ''})` : (e.app ?? '')
+      switch (e.kind) {
+        case 'signals': {
+          const mic = e.apps?.length ? `Microphone open: ${e.apps.join(', ')}` : 'Microphone free'
+          return e.windows?.length ? `${mic} · windows: ${e.windows.join(' · ')}` : mic
+        }
+        case 'call-start': return `Call detected: ${what}${e.reason === 'not-confident' ? ' (asking before recording)' : ''}`
+        case 'call-end': return `Call ended: ${e.app ?? ''}`
+        case 'call-switch': return `New call: ${what} (previous: ${e.detail ?? '?'})`
+        case 'rec-start': return `Recording started (${e.reason === 'auto' ? 'automatic' : 'manual'}): ${what}`
+        case 'rec-stop': return `Recording stopped after ${Math.round((e.seconds ?? 0) / 60)} min: ${what}`
+        case 'rec-retry': return `Recording did not start, trying again (${e.count ?? 1})${e.detail ? `: ${e.detail}` : ''}`
+        case 'rec-failed': return `Could not record ${what}${e.detail ? `: ${e.detail}` : ''}`
+        case 'input': {
+          const track = e.detail === 'system' ? 'Call audio' : 'Microphone'
+          return e.reason === 'lost' ? `${track} disconnected` : e.reason === 'restored' ? `${track} reconnected` : `${track} switched to the new default device`
+        }
+        case 'recovered': return e.reason === 'crashed' ? `The recording window crashed (${e.detail ?? ''}) and was reloaded` : 'The recording got stuck and was restarted'
+        case 'suspend': return e.app ? 'Computer went to sleep: recording closed' : 'Computer went to sleep'
+        case 'resume': return 'Computer woke up'
+        case 'audio-pruned': return `Old audio deleted (${e.count ?? 0} recordings)`
+      }
+    }
   },
 
   tray: {

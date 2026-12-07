@@ -201,8 +201,18 @@ export const pt: Dict = {
     askAgain: 'Voltar a perguntar',
     liveTranscription: 'Transcrever durante a reunião',
     liveTranscriptionHint: 'A nota fica pronta logo depois do fim. Usa metade do processador enquanto você está na chamada',
-    keepAudio: 'Guardar o áudio depois de transcrever',
-    keepAudioHint: 'Desligado, o áudio é apagado quando a nota fica pronta',
+    keepAudio: 'Guardar o áudio',
+    keepAudioHint: 'Permite transcrever a reunião de novo. Cerca de 45 MB por hora de reunião',
+    audioNow: 'Apagar quando a nota fica pronta',
+    audioDays: (n) => `Por ${n} dias`,
+    audioForever: 'Para sempre',
+    activity: 'Histórico de detecção',
+    activityHint: 'O que o app viu e fez em cada chamada. Ajuda quando uma reunião não foi gravada',
+    activityShow: 'Ver',
+    activityHide: 'Esconder',
+    activityCopy: 'Copiar',
+    activityCopied: 'Copiado',
+    activityEmpty: 'Nada ainda.',
     separateVoices: 'Separar as vozes de “Outros”',
     separateVoicesHint: 'Cada pessoa vira Outros 1, Outros 2… Roda no computador, sem custo; leva cerca de 1/10 da duração da reunião',
     drawFlows: 'Desenhar o fluxo',
@@ -318,7 +328,11 @@ export const pt: Dict = {
     autoStarted: (app, title) => (title ? `Gravando a reunião "${title}" (${app}).` : `Gravando a reunião do ${app}.`),
     switched: (app, title) => (title ? `Nova reunião no ${app}: "${title}". A anterior virou uma nota separada.` : `Nova reunião no ${app}. A anterior virou uma nota separada.`),
     summaryRetried: (n) => (n === 1 ? 'A internet voltou: o resumo que faltava foi gerado.' : `A internet voltou: ${n} resumos que faltavam foram gerados.`),
-    recovered: (n) => (n === 1 ? 'Uma gravação interrompida foi recuperada e está sendo processada.' : `${n} gravações interrompidas foram recuperadas e estão sendo processadas.`)
+    recovered: (n) => (n === 1 ? 'Uma gravação interrompida foi recuperada e está sendo processada.' : `${n} gravações interrompidas foram recuperadas e estão sendo processadas.`),
+    rendererRecovered: 'A gravação travou e foi retomada. O que foi gravado até aqui já virou nota.',
+    startFailed: (app, err) => `Não foi possível gravar a chamada${app ? ` do ${app}` : ''}${err ? `: ${err}` : ''}. Abra o TalkFlowBy e clique em Gravar.`,
+    micLost: 'O microfone desconectou. Tentando reconectar; o áudio da chamada continua sendo gravado.',
+    micRestored: 'Microfone de volta. A gravação continua.'
   },
 
   update: {
@@ -326,6 +340,33 @@ export const pt: Dict = {
     ready: (v) => `Versão ${v} pronta`,
     download: 'Baixar',
     restart: 'Reiniciar para atualizar'
+  },
+
+  activity: {
+    describe: (e) => {
+      const what = e.title ? `"${e.title}" (${e.app ?? ''})` : (e.app ?? '')
+      switch (e.kind) {
+        case 'signals': {
+          const mic = e.apps?.length ? `Microfone aberto: ${e.apps.join(', ')}` : 'Microfone livre'
+          return e.windows?.length ? `${mic} · janelas: ${e.windows.join(' · ')}` : mic
+        }
+        case 'call-start': return `Chamada detectada: ${what}${e.reason === 'not-confident' ? ' (perguntando antes de gravar)' : ''}`
+        case 'call-end': return `Chamada terminou: ${e.app ?? ''}`
+        case 'call-switch': return `Nova chamada: ${what} (anterior: ${e.detail ?? '?'})`
+        case 'rec-start': return `Gravação começou (${e.reason === 'auto' ? 'automática' : 'manual'}): ${what}`
+        case 'rec-stop': return `Gravação parou depois de ${Math.round((e.seconds ?? 0) / 60)} min: ${what}`
+        case 'rec-retry': return `A gravação não começou, tentando de novo (${e.count ?? 1})${e.detail ? `: ${e.detail}` : ''}`
+        case 'rec-failed': return `Não foi possível gravar ${what}${e.detail ? `: ${e.detail}` : ''}`
+        case 'input': {
+          const track = e.detail === 'system' ? 'Áudio da chamada' : 'Microfone'
+          return e.reason === 'lost' ? `${track} desconectou` : e.reason === 'restored' ? `${track} reconectou` : `${track} trocado pelo novo aparelho padrão`
+        }
+        case 'recovered': return e.reason === 'crashed' ? `A janela de gravação caiu (${e.detail ?? ''}) e foi recarregada` : 'A gravação travou e foi retomada'
+        case 'suspend': return e.app ? 'Computador suspenso: gravação fechada' : 'Computador suspenso'
+        case 'resume': return 'Computador voltou da suspensão'
+        case 'audio-pruned': return `Áudio antigo apagado (${e.count ?? 0} gravações)`
+      }
+    }
   },
 
   tray: {

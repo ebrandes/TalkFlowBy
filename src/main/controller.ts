@@ -1,4 +1,4 @@
-import { BrowserWindow, Notification, app, globalShortcut, net, shell } from 'electron'
+import { BrowserWindow, Notification, app, globalShortcut, net, powerMonitor, shell } from 'electron'
 import { readFile, statfs } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DetectedMeeting, MeetingMeta, ModelStatus, PipelineStatus } from '../shared/types'
@@ -25,11 +25,21 @@ import { friendlyError } from './errors'
 import { summarize } from './pipeline/summarize'
 import { rebuildWithSummary, splitMeetingNote, transcriptForSummary } from './pipeline/resummarize'
 import { SyncService } from './sync-service'
+import { ActivityLog } from './activity-log'
+import { pruneAudio } from './audio-retention'
+import type { StartCommand } from '../shared/recording'
 
 /** Gravação automática mais curta que isso (segundos) não vira nota. */
 const MIN_AUTO_SEC = 20
 /** Conferências (a cada 15 s) com som ainda tocando antes de encerrar mesmo assim: 3 minutos. */
 const END_FORCE_TRIES = 12
+/** Sem nenhum pedaço de áudio por este tempo, a janela que grava travou ou caiu. */
+export const STALL_MS = 30_000
+/** Tempo para a gravação pedida começar de fato antes de tentar de novo. */
+export const START_CONFIRM_MS = 20_000
+/** Tentativas de começar a gravação automática antes de desistir e avisar. */
+export const START_TRIES = 3
+const MEETING_APPS = ['teams', 'chrome', 'edge', 'firefox', 'brave', 'arc', 'safari', 'zoom']
 
 /** Estado do app inteiro: janelas, bandeja, detector, gravação e fila de processamento. */
 export class Controller {
@@ -73,6 +83,17 @@ export class Controller {
     (s) => this.send('sync:status', s),
     (r) => this.send('library:changed', { synced: r.pulled })
   )
+  /** Histórico de detecção: o que o app viu e fez com as reuniões. */
+  readonly activity = new ActivityLog(join(app.getPath('userData'), 'activity.jsonl'))
+  /** Último pedaço de áudio que chegou da janela (para perceber quando ela trava). */
+  private lastChunk = 0
+  private stallTimer: NodeJS.Timeout | null = null
+  /** Recuperando a janela que caiu: evita duas recuperações ao mesmo tempo. */
+  private recovering = false
+  /** Gravação automática pedida e ainda não confirmada. */
+  private startWatch: NodeJS.Timeout | null = null
+  /** Último erro da janela ao tentar gravar (vai no aviso de falha). */
+  private lastStartError: string | null = null
   readonly updater = new Updater((info) => {
     this.update = info
     this.send('update:info', info)
@@ -89,6 +110,9 @@ export class Controller {
     this.detector.on('start', (m) => this.onMeetingStart(m))
     this.detector.on('end', (m) => this.onMeetingEnd(m))
     this.detector.on('switch', (from, to) => this.onMeetingSwitch(from, to))
+    this.detector.on('signals', (s) => this.activity.add({ kind: 'signals', apps: s.apps, windows: s.windows }))
+    this.watchRenderer()
+    this.watchPower()
     if (getSettings().detectMeetings) await this.detector.start()
     this.watcher.start(getSettings().rootDir)
     await this.refreshModel()
@@ -97,6 +121,134 @@ export class Controller {
     this.sync.restart()
     this.summaryRetry.start()
     setTimeout(() => void this.summaryRetry.run(), 30_000)
+    void this.pruneAudio()
+    setInterval(() => void this.pruneAudio(), 6 * 60 * 60 * 1000)
+  }
+
+  /** Apaga o áudio guardado que passou do prazo escolhido nas configurações. */
+  async pruneAudio(): Promise<void> {
+    const days = getSettings().audioDays
+    if (days <= 0) return
+    const count = await pruneAudio(join(getSettings().rootDir, '.audio'), days).catch(() => 0)
+    if (count) this.activity.add({ kind: 'audio-pruned', count })
+  }
+
+  /**
+   * A gravação roda na janela principal. Se ela cair (falta de memória, erro do Chromium) ou
+   * travar, o áudio para de chegar sem ninguém perceber. Aqui isso é detectado: o que já foi
+   * gravado vira nota, a janela é recarregada e a gravação recomeça se a chamada continua.
+   */
+  private watchRenderer(): void {
+    const win = this.main
+    if (!win) return
+    win.webContents.on('render-process-gone', (_e, details) => {
+      if (details.reason === 'clean-exit') return
+      void this.recoverRenderer('crashed', details.reason)
+    })
+    this.stallTimer = setInterval(() => {
+      const rec = this.store.current
+      if (!rec || rec.pausedAt || this.recovering) return
+      if (Date.now() - this.lastChunk > STALL_MS) void this.recoverRenderer('stalled')
+    }, 10_000)
+  }
+
+  /** Um pedaço de áudio chegou da janela. */
+  noteChunk(): void {
+    this.lastChunk = Date.now()
+  }
+
+  /** A janela abriu a sessão de gravação. */
+  onRecordingBegun(s: { origin?: string; title?: string; auto?: boolean; appId?: string }): void {
+    this.lastChunk = Date.now()
+    this.lastStartError = null
+    if (this.startWatch) clearTimeout(this.startWatch)
+    this.startWatch = null
+    this.activity.add({ kind: 'rec-start', app: s.origin, title: s.title, reason: s.auto ? 'auto' : 'manual' })
+  }
+
+  async recoverRenderer(reason: 'crashed' | 'stalled', detail?: string): Promise<void> {
+    const win = this.main
+    if (this.recovering || !win || win.isDestroyed()) return
+    this.recovering = true
+    try {
+      const rec = this.store.current
+      const resume: StartCommand | null = rec ? { origin: rec.origin, title: rec.title, auto: rec.auto, appId: rec.appId } : null
+      this.activity.add({ kind: 'recovered', reason, detail, app: rec?.origin })
+      const loaded = new Promise<void>((resolve) => {
+        const t = setTimeout(resolve, 20_000)
+        win.webContents.once('did-finish-load', () => {
+          clearTimeout(t)
+          resolve()
+        })
+      })
+      // Travada, a janela não obedece um recarregar; derruba antes.
+      if (reason === 'stalled' && !win.webContents.isCrashed()) win.webContents.forcefullyCrashRenderer()
+      win.webContents.reload()
+      // O que já foi gravado vira nota agora.
+      if (rec) await this.finishRecording()
+      if (!resume) return
+      this.notify(tr().autoStop.rendererRecovered)
+      await loaded
+      // Dá tempo da interface montar antes de mandar gravar.
+      await new Promise((r) => setTimeout(r, 2_000))
+      const stillInCall = resume.appId ? Boolean(this.detector.inCall(resume.appId)) : true
+      if (stillInCall && !this.store.current) this.requestStart(resume)
+    } finally {
+      this.recovering = false
+    }
+  }
+
+  /**
+   * Computador suspenso (tampa fechada) no meio da gravação: fecha o que foi gravado.
+   * Ao voltar, esquece as chamadas em curso, para que uma reunião que continua comece
+   * uma gravação nova.
+   */
+  private watchPower(): void {
+    powerMonitor.on('suspend', () => {
+      this.activity.add({ kind: 'suspend', app: this.store.current?.origin })
+      if (this.store.current) this.send('command:stop', { reason: 'suspend' })
+    })
+    powerMonitor.on('resume', () => {
+      this.activity.add({ kind: 'resume' })
+      this.lastChunk = Date.now()
+      void this.whenStopped().then(() => {
+        for (const id of MEETING_APPS) this.detector.rearm(id)
+      })
+    })
+  }
+
+  /**
+   * Pede para a janela gravar e confere se começou. Se não começou (janela ainda carregando,
+   * microfone ocupado, erro), tenta de novo enquanto a chamada continua; na última, avisa.
+   */
+  requestStart(cmd: StartCommand, tries = 1): void {
+    if (this.startWatch) clearTimeout(this.startWatch)
+    this.send('command:start', cmd)
+    this.startWatch = setTimeout(() => {
+      this.startWatch = null
+      if (this.store.current) return
+      if (cmd.appId && !this.detector.inCall(cmd.appId)) return
+      if (tries >= START_TRIES) {
+        this.activity.add({ kind: 'rec-failed', app: cmd.origin, title: cmd.title, detail: this.lastStartError ?? undefined })
+        this.notify(tr().autoStop.startFailed(cmd.origin ?? '', this.lastStartError))
+        return
+      }
+      this.activity.add({ kind: 'rec-retry', app: cmd.origin, count: tries, detail: this.lastStartError ?? undefined })
+      this.requestStart({ ...cmd, restart: false }, tries + 1)
+    }, START_CONFIRM_MS)
+  }
+
+  /** A janela não conseguiu começar a gravar. */
+  onStartFailed(message: string): void {
+    this.lastStartError = message
+  }
+
+  /** Uma entrada de áudio caiu, voltou ou mudou de aparelho no meio da gravação. */
+  onInputEvent(track: string, event: 'lost' | 'restored' | 'switched'): void {
+    this.activity.add({ kind: 'input', reason: event, detail: track })
+    if (track !== 'mic') return
+    if (event === 'lost') this.notify(tr().autoStop.micLost)
+    if (event === 'restored') this.notify(tr().autoStop.micRestored)
   }
 
   /** Atalho global para gravar/parar, valendo com o app em segundo plano. */
@@ -159,6 +311,8 @@ export class Controller {
 
   setPaused(paused: boolean): void {
     this.store.setPaused(paused)
+    // Na pausa não chegam pedaços; ao voltar, o relógio do travamento recomeça.
+    this.lastChunk = Date.now()
     this.setRecording(Boolean(this.store.current))
   }
 
@@ -239,6 +393,7 @@ export class Controller {
     await live?.stop()
     this.setRecording(false)
     if (!done) return
+    this.activity.add({ kind: 'rec-stop', app: done.session.origin, title: done.session.title, seconds: Math.round(done.durationSec) })
     // Gravação automática de poucos segundos: tela de teste, entrou e saiu. Vai para a Lixeira.
     if (done.session.auto && done.durationSec < MIN_AUTO_SEC) {
       await shell.trashItem(done.session.dir).catch(() => undefined)
@@ -279,7 +434,7 @@ export class Controller {
           model,
           greedy: chosen.greedy,
           language: settings.language,
-          keepAudio: settings.keepAudio,
+          keepAudio: settings.audioDays !== 0,
           drawFlows: settings.drawFlows,
           voices: settings.separateVoices ? detectVoices : undefined,
           summary: { provider: settings.summaryProvider, apiKey: getApiKey() },
@@ -330,6 +485,7 @@ export class Controller {
   }
 
   private onMeetingStart(m: CallInfo): void {
+    this.activity.add({ kind: 'call-start', app: m.appName, title: m.title, reason: m.confident ? undefined : 'not-confident' })
     this.cancelEndCheck()
     if (this.store.current) {
       // Gravação já em curso (pelo botão ou de antes da queda): passa a acompanhar esta chamada.
@@ -352,11 +508,12 @@ export class Controller {
   }
 
   private startAuto(m: CallInfo, restart = false): void {
-    this.send('command:start', { origin: m.appName, title: m.title, auto: true, appId: m.appId, restart })
+    this.requestStart({ origin: m.appName, title: m.title, auto: true, appId: m.appId, restart })
   }
 
   /** A chamada acabou: fecha o aviso e para a gravação, tenha ela começado pelo aviso ou pelo botão. */
   private onMeetingEnd(m: DetectedMeeting): void {
+    this.activity.add({ kind: 'call-end', app: m.appName })
     if (this.prompt && this.promptFor?.appId === m.appId) this.prompt.close()
     if (!this.store.current || this.detector.anyInCall()) return
     this.send('command:stop', { reason: 'meeting-ended', app: m.appName })
@@ -378,6 +535,7 @@ export class Controller {
 
   /** Saiu de uma reunião e entrou em outra: fecha a gravação da primeira e começa a da segunda. */
   private onMeetingSwitch(from: CallInfo, to: CallInfo): void {
+    this.activity.add({ kind: 'call-switch', app: to.appName, title: to.title, detail: from.title })
     this.cancelEndCheck()
     const rec = this.store.current
     if (!rec || (rec.appId && rec.appId !== from.appId)) return this.onMeetingStart(to)
@@ -398,7 +556,7 @@ export class Controller {
 
   /** A gravação parou por silêncio, mas a chamada pode continuar: se continuar, grava de novo. */
   onSilenceStopped(): void {
-    for (const id of ['teams', 'chrome', 'edge', 'firefox', 'brave', 'arc', 'safari', 'zoom']) {
+    for (const id of MEETING_APPS) {
       if (this.detector.inCall(id) && this.detector.isActive(id)) this.detector.rearm(id)
     }
   }

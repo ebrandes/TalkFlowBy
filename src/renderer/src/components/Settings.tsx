@@ -1,7 +1,7 @@
 import { X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { LANGS, type Lang } from '../../../shared/i18n'
-import type { ModelStatus, Settings as S, SummaryProvider, SyncStatus } from '../../../shared/types'
+import type { ActivityEvent, ModelStatus, Settings as S, SummaryProvider, SyncStatus } from '../../../shared/types'
 import { useT } from '../i18n'
 import { KNOWN_APP_NAMES } from '../lib/apps'
 import { ModelLine, PermissionLines } from './Setup'
@@ -113,9 +113,24 @@ export function SettingsView({ settings, model, onChange, onClose }: Props): Rea
             onChange={(v) => void update({ separateVoices: v })}
           />
           <Toggle label={t.drawFlows} hint={t.drawFlowsHint} checked={settings.drawFlows} onChange={(v) => void update({ drawFlows: v })} />
-          <Toggle label={t.keepAudio} hint={t.keepAudioHint} checked={settings.keepAudio} onChange={(v) => void update({ keepAudio: v })} />
+          <div className="set-row">
+            <label className="set-label" htmlFor="audio-days">
+              <span>{t.keepAudio}</span>
+              <span className="hint">{t.keepAudioHint}</span>
+            </label>
+            <select id="audio-days" className="field select" value={settings.audioDays} onChange={(e) => void update({ audioDays: Number(e.target.value) })}>
+              <option value={0}>{t.audioNow}</option>
+              {[7, 30, 90].map((n) => (
+                <option key={n} value={n}>
+                  {t.audioDays(n)}
+                </option>
+              ))}
+              <option value={-1}>{t.audioForever}</option>
+            </select>
+          </div>
           <Toggle label={t.checkUpdates} hint={t.checkUpdatesHint} checked={settings.checkUpdates} onChange={(v) => void update({ checkUpdates: v })} />
           <Toggle label={t.openAtLogin} hint={t.openAtLoginHint} checked={settings.openAtLogin} onChange={(v) => void update({ openAtLogin: v })} />
+          <ActivitySection />
         </section>
 
         <section className="set-group">
@@ -289,6 +304,48 @@ function SyncSection({ settings, onChange }: { settings: S; onChange: (s: S) => 
         </div>
       )}
     </section>
+  )
+}
+
+/** Histórico de detecção: o que o app viu e fez com cada chamada, mais recente primeiro. */
+function ActivitySection(): React.JSX.Element {
+  const all = useT()
+  const t = all.settings
+  const [events, setEvents] = useState<ActivityEvent[] | null>(null)
+  const [copied, setCopied] = useState(false)
+  const load = async (): Promise<void> => setEvents(await window.talkflow.activity.recent())
+  const when = (iso: string): string =>
+    new Date(iso).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'medium' })
+  const lines = (events ?? []).map((e) => `${when(e.at)}  ${all.activity.describe(e)}`)
+  const copy = async (): Promise<void> => {
+    await navigator.clipboard.writeText(lines.join('\n'))
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1_500)
+  }
+  return (
+    <>
+      <div className="set-row">
+        <div className="set-label">
+          <span>{t.activity}</span>
+          <span className="hint">{t.activityHint}</span>
+        </div>
+        <div className="btn-pair">
+          {events && lines.length > 0 && (
+            <button className="btn" onClick={() => void copy()}>
+              {copied ? t.activityCopied : t.activityCopy}
+            </button>
+          )}
+          <button className="btn" onClick={() => (events ? setEvents(null) : void load())}>
+            {events ? t.activityHide : t.activityShow}
+          </button>
+        </div>
+      </div>
+      {events && (
+        <ul className="activity-list">
+          {lines.length === 0 ? <li className="hint">{t.activityEmpty}</li> : lines.map((l, i) => <li key={i}>{l}</li>)}
+        </ul>
+      )}
+    </>
   )
 }
 
