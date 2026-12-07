@@ -62,7 +62,7 @@ function tasksBlock(summary: Summary): string[] {
     .filter((t) => t.tarefa.trim())
     .map((t) => {
       const who = t.responsavel?.trim() ? ` — ${escapeInline(t.responsavel)}` : ''
-      return `- [ ] ${escapeInline(t.tarefa)}${who}`
+      return `- ${escapeInline(t.tarefa)}${who}`
     })
 }
 

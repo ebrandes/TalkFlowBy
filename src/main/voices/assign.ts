@@ -36,7 +36,20 @@ function voiceOf(seg: Segment, turns: VoiceTurn[]): number | null {
  * Se só uma voz for encontrada, devolve as falas como estavam: fica só "Outros".
  */
 export function assignVoices(segments: Segment[], turns: VoiceTurn[]): Segment[] {
-  if (!turns.length || !segments.length) return segments
+  return assignVoicesDetailed(segments, turns).segments
+}
+
+export interface Assigned {
+  segments: Segment[]
+  /** Voz da separação → número na nota (1, 2…). Vazio quando ficou só "Outros". */
+  numbers: Map<number, number>
+  /** Com uma voz só na nota ("Outros"), qual voz da separação foi; serve para reconhecer a pessoa. */
+  single: number | null
+}
+
+export function assignVoicesDetailed(segments: Segment[], turns: VoiceTurn[]): Assigned {
+  const none: Assigned = { segments, numbers: new Map(), single: null }
+  if (!turns.length || !segments.length) return none
   const raw = segments.map((s) => voiceOf(s, turns))
 
   // Tempo de fala de cada voz, para descartar as que quase não falaram.
@@ -46,7 +59,8 @@ export function assignVoices(segments: Segment[], turns: VoiceTurn[]): Segment[]
   })
   const total = [...spoken.values()].reduce((a, b) => a + b, 0)
   const kept = new Set([...spoken].filter(([, sec]) => sec >= MIN_VOICE_SEC || sec >= total * MIN_VOICE_SHARE).map(([v]) => v))
-  if (kept.size < 2) return segments
+  const main = [...spoken].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
+  if (kept.size < 2) return { ...none, single: main }
 
   // Fala sem voz conhecida fica com a voz da fala anterior (ou da seguinte, no começo).
   const fixed: (number | null)[] = raw.map((v) => (v !== null && kept.has(v) ? v : null))
@@ -56,6 +70,6 @@ export function assignVoices(segments: Segment[], turns: VoiceTurn[]): Segment[]
   const order = new Map<number, number>()
   const sorted = segments.map((s, i) => ({ s, v: fixed[i] })).sort((a, b) => a.s.start - b.s.start)
   for (const { v } of sorted) if (v !== null && !order.has(v)) order.set(v, order.size + 1)
-  if (order.size < 2) return segments
-  return segments.map((s, i) => (fixed[i] === null ? s : { ...s, voice: order.get(fixed[i]!)! }))
+  if (order.size < 2) return { ...none, single: main }
+  return { segments: segments.map((s, i) => (fixed[i] === null ? s : { ...s, voice: order.get(fixed[i]!)! })), numbers: order, single: null }
 }

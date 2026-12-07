@@ -77,7 +77,8 @@
 
 .segmented {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 2px;
   margin: 0 var(--space-4) var(--space-3);
   padding: 2px;
@@ -328,37 +329,209 @@
   white-space: nowrap;
 }
 
-/* ---------- Pendências ---------- */
 
-.task-note {
-  display: block;
-  width: calc(100% - 2 * var(--space-5));
+/* ---------- Tags ---------- */
+
+.tag-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0 var(--space-4) var(--space-3);
+  overflow-x: auto;
+  scrollbar-width: none;
+  color: var(--ink-3);
+}
+
+.tag-bar > svg {
+  flex: none;
+  margin-right: 2px;
+}
+
+.tag-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 22px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: transparent;
+  font-size: var(--text-xs);
+  color: var(--ink-2);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+
+.tag-chip:hover {
+  background: var(--hover);
+}
+
+.tag-chip.on {
+  border-color: transparent;
+  background: var(--violet-tint);
+  color: var(--violet);
+  font-weight: 600;
+}
+
+.tag-chip.static {
+  cursor: default;
+  padding-right: 2px;
+}
+
+.tag-remove {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
   padding: 0;
   border: 0;
-  background: none;
-  text-align: left;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
   cursor: pointer;
 }
 
-.task-note:hover,
-.task-note.selected {
-  color: var(--violet);
+.tag-remove:hover {
+  background: var(--raised);
 }
 
-.task-row {
+.doc-tags {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 var(--space-1);
 }
 
-.task-row svg {
-  flex: none;
+.tag-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 22px;
+  padding: 0 var(--space-2);
+  border: 1px dashed var(--rule-strong);
+  border-radius: 999px;
+  background: transparent;
+  font-size: var(--text-xs);
   color: var(--ink-3);
+  cursor: pointer;
 }
 
-.task-row.done .row-title {
-  color: var(--ink-3);
-  text-decoration: line-through;
+.tag-add:hover {
+  color: var(--ink);
+  border-color: var(--ink-3);
 }
 
-.task-row .row-title {
-  font-weight: 400;
+.tag-input {
+  height: 22px;
+  width: 160px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--violet);
+  border-radius: 999px;
+  background: var(--raised);
+  font: inherit;
+  font-size: var(--text-xs);
+  color: var(--ink);
+  outline: none;
+}
+
+/* ---------- Ouvir o trecho ---------- */
+
+.editor-box {
+  position: relative;
+}
+
+.line-play {
+  position: absolute;
+  right: -34px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-top: -2px;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--violet);
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgb(28 34 32 / 0.08);
+}
+
+.line-play:hover {
+  background: var(--violet);
+  color: var(--violet-ink);
+}
+
+.line-play:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+.player {
+  position: sticky;
+  bottom: var(--space-4);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+}
+
+.player-label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.player audio {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+}
+
+/* ---------- Novidades ---------- */
+
+.whats-new {
+  width: min(560px, calc(100vw - 48px));
+}
+
+.whats-new h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.whats-new-body {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.whats-new-body h3 {
+  margin: var(--space-4) 0 var(--space-1);
+  font-size: var(--text-md);
+}
+
+.whats-new-body ul {
+  margin: 0;
+  padding-left: var(--space-5);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.whats-new-body li + li {
+  margin-top: var(--space-1);
+}
+
+.set-intro {
+  margin: 0 0 var(--space-2);
 }

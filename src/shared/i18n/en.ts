@@ -8,9 +8,7 @@ export const en = {
   folders: { meetings: 'Meetings', notes: 'Notes' },
 
   rail: {
-    tasks: 'To-dos',
     pinned: 'Pinned',
-    emptyTasks: 'Open to-dos from your meetings and notes show up here.',
     newNote: 'New note',
     settings: 'Settings',
     search: 'Search notes',
@@ -44,6 +42,7 @@ export const en = {
   },
 
   note: {
+    renameVoicesFixHint: 'Fix a name the app got wrong, or name the voices it did not recognize.',
     pin: 'Pin to the top of the list',
     unpin: 'Unpin',
     renameSpeaker: 'Name the speakers',
@@ -105,6 +104,7 @@ export const en = {
   },
 
   ask: {
+    scopeTag: (tag: string) => `#${tag}`,
     open: 'Ask Claude about your notes',
     openNote: 'Ask Claude about this note',
     title: 'Ask your notes',
@@ -158,13 +158,22 @@ export const en = {
     microphone: 'Microphone',
     microphoneHint: 'To record your voice',
     callAudio: 'Call audio',
-    callAudioHint: 'macOS calls it “Screen & System Audio Recording”. No image is recorded.',
+    callAudioHint: 'macOS calls it “Screen & System Audio Recording”. It also lets the app read the meeting window name to keep back-to-back calls apart. No image is recorded.',
     allowed: 'Allowed',
     allow: 'Allow',
     openSettings: 'Open settings'
   },
 
   settings: {
+    voices: 'Remembered voices',
+    voicesHint: 'When you name a voice in a meeting (“Others 1” → Ana), the app keeps a voiceprint on this computer and uses the name in your next meetings.',
+    voicesEmpty: 'No voice named yet. Use the person button on a meeting note.',
+    voiceSamples: (n: number) => (n === 1 ? 'Learned from 1 meeting' : `Learned from ${n} meetings`),
+    forgetVoice: 'Forget',
+    about: 'About',
+    version: (v: string) => `TalkFlowBy ${v}`,
+    whatsNew: 'What’s new',
+    whatsNewHint: 'What changed in each version.',
     shortcuts: 'Keyboard shortcuts',
     shortcutRecord: 'Start or stop recording (works with the app in the background)',
     shortcutCapture: 'Capture the screen while recording (works with the app in the background)',
@@ -403,6 +412,32 @@ export const en = {
     newNote: 'New note',
     untitled: 'Untitled',
     stillInTray: 'TalkFlowBy keeps running in the system tray, ready to ask when a meeting starts. Right-click the tray icon to quit.'
+  },
+
+  tags: {
+    label: 'Tags',
+    filter: 'Filter by tag',
+    count: (n: number) => (n === 1 ? '1 note' : `${n} notes`),
+    none: (tag: string) => `No note with the tag ${tag}.`,
+    add: 'Tag',
+    addFirst: 'Add tag',
+    addHint: 'Tag this note by project, client…',
+    placeholder: 'project, client…',
+    remove: (tag: string) => `Remove the tag ${tag}`
+  },
+
+  play: {
+    line: (label: string) => `Play from ${label}`,
+    player: 'Meeting audio',
+    close: 'Close player',
+    gone: 'The audio of this meeting is no longer kept. You can keep it longer in Settings.',
+    failed: 'Could not play this part of the meeting.'
+  },
+
+  whatsNew: {
+    title: 'What’s new',
+    version: (v: string) => `Version ${v}`,
+    ok: 'Got it'
   },
 
   doc: {

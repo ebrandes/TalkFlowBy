@@ -52,7 +52,8 @@ interface Call {
 
 /**
  * Junta os sinais do sistema e decide quando uma reunião começou, terminou ou virou outra.
- * Sinais: quem está com o microfone aberto (por processo) e, no Windows, os títulos das janelas.
+ * Sinais: quem está com o microfone aberto (por processo) e os títulos das janelas (no Windows sempre,
+ * no Mac com a permissão de Gravação de Tela).
  * A lógica de tempo fica em `update`, que também é usada nos testes.
  */
 export class MeetingDetector extends EventEmitter<DetectorEvents> {
@@ -65,7 +66,7 @@ export class MeetingDetector extends EventEmitter<DetectorEvents> {
   private stopFn: (() => void) | null = null
   private timer: NodeJS.Timeout | null = null
   private current: DetectedMeeting[] = []
-  /** undefined: este sistema não informa as janelas (Mac, helper antigo). */
+  /** undefined: o sistema não informa as janelas (Mac sem a permissão de Gravação de Tela, helper antigo). */
   private windows: WindowInfo[] | undefined
   private lastSignals = ''
 
@@ -159,7 +160,7 @@ export class MeetingDetector extends EventEmitter<DetectorEvents> {
 
   private trackWindows(windows: WindowInfo[], now: number): void {
     const present = new Set<string>()
-    for (const appId of ['teams', 'chrome', 'edge', 'firefox', 'brave', 'arc', 'zoom']) {
+    for (const appId of ['teams', 'chrome', 'edge', 'firefox', 'brave', 'arc', 'safari', 'zoom']) {
       const found = callsInWindows(appId, windows)
       for (const c of found) present.add(c.key)
       if (found.length && isBrowser(appId)) this.tabSeen.set(appId, now)
@@ -193,7 +194,8 @@ export class MeetingDetector extends EventEmitter<DetectorEvents> {
     this.timer = setInterval(() => this.update(this.current), 1_000)
     if (process.platform === 'darwin') {
       const bin = await micwatchPath()
-      if (bin) this.stopFn = watchMac(bin, (apps) => this.update(apps))
+      // Sem a permissão de Gravação de Tela não vêm títulos: fica como antes, só pelo microfone.
+      if (bin) this.stopFn = watchMac(bin, (r) => this.update(r.apps, Date.now(), r.windows))
     } else if (process.platform === 'win32') {
       const bin = await micwatchPath()
       if (bin) {

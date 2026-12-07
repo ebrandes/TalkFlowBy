@@ -1,13 +1,13 @@
-import { FilePlus2, FileText, ListChecks, Pin, Search, Settings, Sparkles, Square, SquareCheck } from 'lucide-react'
+import { FilePlus2, FileText, ListChecks, Pin, Search, Settings, Sparkles, Square, SquareCheck, Tag } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { Folders, LibraryNode } from '../../../shared/types'
 import { useT } from '../i18n'
-import { guideSpan, meetingGroups, noteItems, type ListItem } from '../lib/notes'
+import { tagCounts } from '../../../shared/tags'
+import { files, guideSpan, meetingGroups, noteItems, type ListItem } from '../lib/notes'
 import { DateBlock } from './Stamp'
-import { TaskList } from './TaskList'
 import { UpdateBanner } from './UpdateBanner'
 
-export type Tab = 'meetings' | 'notes' | 'tasks'
+export type Tab = 'meetings' | 'notes'
 
 interface Props {
   tree: LibraryNode[]
@@ -25,6 +25,9 @@ interface Props {
   onTrashMany: (paths: string[]) => Promise<boolean>
   /** Notas fixadas no topo da lista. */
   pinned: string[]
+  /** Tag escolhida para filtrar as listas; null mostra tudo. */
+  tag: string | null
+  onTag: (tag: string | null) => void
 }
 
 export function Sidebar(p: Props): React.JSX.Element {
@@ -52,17 +55,23 @@ export function Sidebar(p: Props): React.JSX.Element {
   const pinnedSet = useMemo(() => new Set(p.pinned), [p.pinned])
   // Fixadas vão para um grupo no topo; as outras seguem por mês.
   const groups = useMemo(() => {
-    const all = meetingGroups(p.tree, query, p.folders, t, inContent)
+    const all = meetingGroups(p.tree, query, p.folders, t, inContent, p.tag)
     const top = all.flatMap((g) => g.items).filter((i) => pinnedSet.has(i.path))
     const rest = all.map((g) => ({ ...g, items: g.items.filter((i) => !pinnedSet.has(i.path)) })).filter((g) => g.items.length)
     return top.length ? [{ label: t.rail.pinned, items: top }, ...rest] : rest
-  }, [p.tree, query, p.folders, t, inContent, pinnedSet])
+  }, [p.tree, query, p.folders, t, inContent, pinnedSet, p.tag])
   const notes = useMemo(() => {
-    const all = noteItems(p.tree, query, p.folders, inContent)
+    const all = noteItems(p.tree, query, p.folders, inContent, p.tag)
     return [...all.filter((i) => pinnedSet.has(i.path)), ...all.filter((i) => !pinnedSet.has(i.path))]
-  }, [p.tree, query, p.folders, inContent, pinnedSet])
+  }, [p.tree, query, p.folders, inContent, pinnedSet, p.tag])
+  const tags = useMemo(() => tagCounts(files(p.tree).map((f) => f.tags)), [p.tree])
+  // A tag escolhida sumiu de todas as notas: volta a mostrar tudo.
+  useEffect(() => {
+    if (p.tag && !tags.some((x) => x.tag.toLowerCase() === p.tag!.toLowerCase())) p.onTag(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tags])
   const span = guideSpan(groups, t.months)
-  const visible = p.tab === 'meetings' ? groups.flatMap((g) => g.items) : p.tab === 'notes' ? notes : []
+  const visible = p.tab === 'meetings' ? groups.flatMap((g) => g.items) : notes
 
   // Trocar de aba ou de busca limpa o que não está mais à vista.
   useEffect(() => {
@@ -129,10 +138,21 @@ export function Sidebar(p: Props): React.JSX.Element {
         <button role="tab" aria-selected={p.tab === 'notes'} onClick={() => p.onTab('notes')}>
           {t.rail.notes}
         </button>
-        <button role="tab" aria-selected={p.tab === 'tasks'} onClick={() => p.onTab('tasks')}>
-          {t.rail.tasks}
-        </button>
       </div>
+
+      {tags.length > 0 && (
+        <div className="tag-bar" role="group" aria-label={t.tags.filter}>
+          <Tag size={14} strokeWidth={1.75} aria-hidden />
+          {tags.map(({ tag, count }) => {
+            const on = p.tag?.toLowerCase() === tag.toLowerCase()
+            return (
+              <button key={tag} className={`tag-chip${on ? ' on' : ''}`} aria-pressed={on} title={t.tags.count(count)} onClick={() => p.onTag(on ? null : tag)}>
+                {tag}
+              </button>
+            )
+          })}
+        </div>
+      )}
 
       {p.tab === 'meetings' && span && (
         <div className="guide" aria-label={t.rail.range}>
@@ -141,8 +161,7 @@ export function Sidebar(p: Props): React.JSX.Element {
         </div>
       )}
 
-      <nav className="list" aria-label={p.tab === 'meetings' ? t.rail.meetings : p.tab === 'tasks' ? t.rail.tasks : t.rail.notes}>
-        {p.tab === 'tasks' && <TaskList tree={p.tree} query={query} selected={p.selected} onOpen={p.onSelect} />}
+      <nav className="list" aria-label={p.tab === 'meetings' ? t.rail.meetings : t.rail.notes}>
         {p.tab === 'meetings' &&
           groups.map((g) => (
             <section key={g.label}>
@@ -176,7 +195,7 @@ export function Sidebar(p: Props): React.JSX.Element {
               </span>
             </button>
           ))}
-        {p.tab !== 'tasks' && <EmptyList tab={p.tab} query={query} empty={visible.length === 0} onNewNote={p.onNewNote} />}
+        {<EmptyList tab={p.tab} query={query} tag={p.tag} empty={visible.length === 0} onNewNote={p.onNewNote} />}
       </nav>
 
       {!picking && <UpdateBanner />}
@@ -245,10 +264,11 @@ function MeetingRow({ item, months, selected, picked, preview, snippet, onChoose
   )
 }
 
-function EmptyList({ tab, query, empty, onNewNote }: { tab: Tab; query: string; empty: boolean; onNewNote: () => void }): React.JSX.Element | null {
+function EmptyList({ tab, query, tag, empty, onNewNote }: { tab: Tab; query: string; tag: string | null; empty: boolean; onNewNote: () => void }): React.JSX.Element | null {
   const t = useT()
   if (!empty) return null
   if (query) return <p className="list-empty">{t.rail.nothingFound(query)}</p>
+  if (tag) return <p className="list-empty">{t.tags.none(tag)}</p>
   if (tab === 'meetings') return <p className="list-empty">{t.rail.emptyMeetings}</p>
   return (
     <p className="list-empty">

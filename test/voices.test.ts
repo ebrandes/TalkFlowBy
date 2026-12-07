@@ -77,7 +77,7 @@ describe('renameSpeakers', () => {
   const md = [
     '> Outros 2 vai mandar o cronograma. Outros 10 não existe.',
     '',
-    '- [ ] Enviar cronograma — Outros 2',
+    '- Enviar cronograma — Outros 2',
     '',
     '**00:03 · Outros 1:** Bom dia.',
     '',
@@ -153,12 +153,13 @@ const models = process.env.TFB_VOICES_DIR
 describe.skipIf(!models || !existsSync(join(models ?? '', 'sample.wav')))('sherpa-onnx de verdade', () => {
   it('acha as 4 vozes do áudio de exemplo', async () => {
     const { diarizeFile } = await import('../src/main/voices/diarize')
-    const turns = diarizeFile({
+    const { turns, prints } = diarizeFile({
       wav: join(models!, 'sample.wav'),
       segmentation: join(models!, 'segmentation.onnx'),
       embedding: join(models!, 'embedding.onnx'),
       threads: 2
     })
     expect(new Set(turns.map((t) => t.speaker)).size).toBe(4)
+    expect(Object.keys(prints).length).toBe(4)
   }, 120_000)
 })

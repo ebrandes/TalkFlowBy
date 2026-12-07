@@ -13,10 +13,14 @@ interface Props {
   model: ModelStatus
   onChange: (s: S) => void
   onClose: () => void
+  /** Abre as novidades de todas as versões. */
+  onWhatsNew: () => void
 }
 
-export function SettingsView({ settings, model, onChange, onClose }: Props): React.JSX.Element {
+export function SettingsView({ settings, model, onChange, onClose, onWhatsNew }: Props): React.JSX.Element {
   const t = useT().settings
+  const [version, setVersion] = useState('')
+  useEffect(() => void window.talkflow.appVersion().then(setVersion), [])
   const [key, setKey] = useState('')
   const [keyError, setKeyError] = useState<string | null>(null)
   const update = async (patch: Partial<S>): Promise<void> => onChange(await window.talkflow.settings.update(patch))
@@ -218,6 +222,21 @@ export function SettingsView({ settings, model, onChange, onClose }: Props): Rea
           <AudioTest />
         </section>
 
+        <VoicesSection />
+
+        <section className="set-group">
+          <h2>{t.about}</h2>
+          <div className="set-row">
+            <span className="set-label">
+              <span>{t.version(version)}</span>
+              <span className="hint">{t.whatsNewHint}</span>
+            </span>
+            <button className="btn" onClick={onWhatsNew}>
+              {t.whatsNew}
+            </button>
+          </div>
+        </section>
+
         <section className="set-group">
           <h2>{t.shortcuts}</h2>
           {shortcutRows(t, window.talkflow.platform).map(([label, keys]) => (
@@ -373,4 +392,30 @@ function shortcutRows(t: ReturnType<typeof useT>['settings'], platform: string):
     [t.shortcutAsk, `${mod}J`],
     [t.shortcutSettings, `${mod},`]
   ]
+}
+
+/** Pessoas cuja voz o app reconhece; dá para esquecer cada uma. */
+function VoicesSection(): React.JSX.Element | null {
+  const t = useT().settings
+  const [people, setPeople] = useState<{ name: string; samples: number }[] | null>(null)
+  useEffect(() => void window.talkflow.voices.people().then(setPeople), [])
+  if (!people) return null
+  return (
+    <section className="set-group">
+      <h2>{t.voices}</h2>
+      <p className="hint set-intro">{t.voicesHint}</p>
+      {people.length === 0 && <p className="hint">{t.voicesEmpty}</p>}
+      {people.map((p) => (
+        <div className="set-row" key={p.name}>
+          <span className="set-label">
+            <span>{p.name}</span>
+            <span className="hint">{t.voiceSamples(p.samples)}</span>
+          </span>
+          <button className="btn" onClick={async () => setPeople(await window.talkflow.voices.forget(p.name))}>
+            {t.forgetVoice}
+          </button>
+        </div>
+      ))}
+    </section>
+  )
 }

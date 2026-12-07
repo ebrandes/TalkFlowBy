@@ -4,12 +4,14 @@ import type { AskResult } from '../../../shared/types'
 import { useT } from '../i18n'
 import { noteTitle, parseBlocks, parseInline, toMarkdown, type Inline } from '../lib/answer'
 
-export type AskScope = 'note' | 'all'
+export type AskScope = 'note' | 'all' | 'tag'
 
 interface Props {
   open: boolean
   /** Nota aberta agora; sem ela, só dá para perguntar sobre todas. */
   notePath: string | null
+  /** Tag escolhida na lista; com ela, dá para perguntar só às notas dessa tag. */
+  tag: string | null
   scope: AskScope
   onScope: (s: AskScope) => void
   onClose: () => void
@@ -30,7 +32,7 @@ export function AskDialog(p: Props): React.JSX.Element {
   const [state, setState] = useState<State>({ kind: 'idle' })
   const [saving, setSaving] = useState(false)
   const run = useRef(0)
-  const scope: AskScope = p.notePath ? p.scope : 'all'
+  const scope: AskScope = p.scope === 'note' && !p.notePath ? (p.tag ? 'tag' : 'all') : p.scope === 'tag' && !p.tag ? 'all' : p.scope
 
   useEffect(() => {
     const d = ref.current
@@ -46,7 +48,7 @@ export function AskDialog(p: Props): React.JSX.Element {
   useEffect(() => {
     run.current++
     setState({ kind: 'idle' })
-  }, [scope, p.notePath])
+  }, [scope, p.notePath, p.tag])
 
   const ask = async (q = question): Promise<void> => {
     if (!q.trim() || state.kind === 'loading') return
@@ -54,7 +56,7 @@ export function AskDialog(p: Props): React.JSX.Element {
     const id = ++run.current
     setState({ kind: 'loading' })
     try {
-      const result = await window.talkflow.ai.ask(q, scope === 'note' ? p.notePath : null)
+      const result = await window.talkflow.ai.ask(q, scope === 'note' ? p.notePath : null, scope === 'tag' ? p.tag : null)
       if (id === run.current) setState({ kind: 'done', result, question: q })
     } catch (err) {
       const message = (err as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
@@ -107,6 +109,11 @@ export function AskDialog(p: Props): React.JSX.Element {
           <button role="radio" aria-checked={scope === 'note'} disabled={!p.notePath} onClick={() => p.onScope('note')}>
             {t.scopeNote}
           </button>
+          {p.tag && (
+            <button role="radio" aria-checked={scope === 'tag'} onClick={() => p.onScope('tag')}>
+              {t.scopeTag(p.tag)}
+            </button>
+          )}
           <button role="radio" aria-checked={scope === 'all'} onClick={() => p.onScope('all')}>
             {t.scopeAll}
           </button>

@@ -1,5 +1,6 @@
 /**
- * Descobre *qual* reunião está aberta pelos títulos das janelas (só no Windows, via `micwatch.exe`).
+ * Descobre *qual* reunião está aberta pelos títulos das janelas (`micwatch` no Windows e, com a
+ * permissão de Gravação de Tela, no Mac).
  * O microfone diz que existe uma chamada; o título diz qual é: a janela da reunião do Teams,
  * a aba do Google Meet. É isso que separa uma chamada da seguinte e segura a gravação durante
  * uma queda de internet, enquanto a janela da reunião continua aberta.
@@ -26,7 +27,9 @@ export const BROWSER_EXES: Record<string, string> = {
   edge: 'msedge.exe',
   firefox: 'firefox.exe',
   brave: 'brave.exe',
-  arc: 'arc.exe'
+  arc: 'arc.exe',
+  /** Só no Mac (o `micwatch` do Mac traduz o bundle ID para estes nomes). */
+  safari: 'safari'
 }
 
 /** Seções da janela principal do Teams (não são reuniões), em inglês e português. */

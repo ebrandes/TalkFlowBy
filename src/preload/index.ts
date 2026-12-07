@@ -1,6 +1,6 @@
 import type { AnswerNoteInput } from '../shared/answer-note'
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { ActivityEvent, AskResult, FailedRecording, OpenTask, LibraryNode, ModelStatus, PipelineStatus, Settings, SyncStatus, Track } from '../shared/types'
+import type { ActivityEvent, AskResult, FailedRecording, LibraryNode, ModelStatus, PipelineStatus, Settings, SyncStatus, Track } from '../shared/types'
 import type { RecordingState, StartCommand, StartExtra } from '../shared/recording'
 
 type Unsubscribe = () => void
@@ -20,6 +20,7 @@ export interface Permissions {
 
 const api = {
   platform: process.platform,
+  appVersion: (): Promise<string> => ipcRenderer.invoke('app:version'),
   settings: {
     get: (): Promise<Settings> => ipcRenderer.invoke('settings:get'),
     update: (patch: Partial<Settings>): Promise<Settings> => ipcRenderer.invoke('settings:update', patch),
@@ -36,8 +37,6 @@ const api = {
     trash: (rel: string): Promise<string | null> => ipcRenderer.invoke('library:trash', rel),
     trashMany: (rels: string[]): Promise<{ count: number; undoId: string | null }> => ipcRenderer.invoke('library:trashMany', rels),
     undoTrash: (id: string): Promise<string[]> => ipcRenderer.invoke('library:undoTrash', id),
-    tasks: (): Promise<OpenTask[]> => ipcRenderer.invoke('library:tasks'),
-    setTask: (task: OpenTask, done: boolean): Promise<boolean> => ipcRenderer.invoke('library:setTask', task, done),
     setPinned: (rel: string, pinned: boolean): Promise<Settings> => ipcRenderer.invoke('library:setPinned', rel, pinned),
     reveal: (rel: string): Promise<void> => ipcRenderer.invoke('library:reveal', rel),
     resummarize: (rel: string): Promise<{ ok: true; markdown: string } | { ok: false; error: string }> => ipcRenderer.invoke('note:resummarize', rel),
@@ -47,8 +46,8 @@ const api = {
     onNoteChangedOutside: (cb: (p: { path: string; quiet?: boolean }) => void): Unsubscribe => on('note:changedOutside', cb)
   },
   ai: {
-    /** Pergunta sobre uma nota (`path`) ou sobre todas as notas (`null`). */
-    ask: (question: string, path: string | null): Promise<AskResult> => ipcRenderer.invoke('ai:ask', question, path),
+    /** Pergunta sobre uma nota (`path`), sobre as notas de uma tag, ou sobre todas (`null`). */
+    ask: (question: string, path: string | null, tag: string | null = null): Promise<AskResult> => ipcRenderer.invoke('ai:ask', question, path, tag),
     /** Salva a resposta como nota nova em Notas; devolve o caminho dela. */
     saveNote: (input: AnswerNoteInput): Promise<string> => ipcRenderer.invoke('ai:saveNote', input)
   },
@@ -104,6 +103,17 @@ const api = {
     recent: (): Promise<ActivityEvent[]> => ipcRenderer.invoke('activity:recent')
   },
   window: { show: (): Promise<void> => ipcRenderer.invoke('window:show') },
+  audio: {
+    /** Trecho da reunião a partir de `fromSec` (ogg/opus), ou por que não deu. */
+    clip: (rel: string, fromSec: number): Promise<{ ok: true; data: Uint8Array } | { ok: false; reason: 'gone' | 'error' }> =>
+      ipcRenderer.invoke('audio:clip', rel, fromSec)
+  },
+  voices: {
+    people: (): Promise<{ name: string; updatedAt: string; samples: number }[]> => ipcRenderer.invoke('voices:people'),
+    forget: (name: string): Promise<{ name: string; updatedAt: string; samples: number }[]> => ipcRenderer.invoke('voices:forget', name),
+    learn: (rel: string, names: Record<string, string>): Promise<void> => ipcRenderer.invoke('voices:learn', rel, names),
+    labels: (rel: string): Promise<string[]> => ipcRenderer.invoke('voices:labels', rel)
+  },
   update: {
     get: (): Promise<{ version: string; state: 'available' | 'ready' } | null> => ipcRenderer.invoke('update:get'),
     apply: (): Promise<void> => ipcRenderer.invoke('update:apply'),

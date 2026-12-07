@@ -8,6 +8,7 @@ import { MeetingDetector, type CallInfo } from './detector/index'
 import { SummaryRetry } from './summary-retry'
 import { processRecording } from './pipeline/run'
 import { detectVoices } from './voices'
+import { matchVoices, rememberNote, VoiceStore } from './voices/prints'
 import { ProcessingQueue, RecordingStore } from './recording'
 import { getApiKey, getSettings, tr, updateSettings } from './settings'
 import { WHISPER_MODELS, type WhisperModel } from '../shared/models'
@@ -85,6 +86,8 @@ export class Controller {
   )
   /** Histórico de detecção: o que o app viu e fez com as reuniões. */
   readonly activity = new ActivityLog(join(app.getPath('userData'), 'activity.jsonl'))
+  /** Vozes que ganharam nome, para reconhecer nas próximas reuniões. */
+  readonly voicePrints = new VoiceStore(join(app.getPath('userData'), 'voices.json'))
   /** Último pedaço de áudio que chegou da janela (para perceber quando ela trava). */
   private lastChunk = 0
   private stallTimer: NodeJS.Timeout | null = null
@@ -437,6 +440,8 @@ export class Controller {
           keepAudio: settings.audioDays !== 0,
           drawFlows: settings.drawFlows,
           voices: settings.separateVoices ? detectVoices : undefined,
+          recognize: async (prints) => matchVoices(prints, (await this.voicePrints.read()).people),
+          rememberVoices: async (rel, prints) => void (await this.voicePrints.update((f) => rememberNote(f, rel, prints))),
           summary: { provider: settings.summaryProvider, apiKey: getApiKey() },
           onStatus: (s) => this.setStatus(s),
           onSummaryFailed: (rel) => void this.summaryRetry.add(rel),

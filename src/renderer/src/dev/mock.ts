@@ -2,6 +2,7 @@ import { answerNoteBody, answerTitle } from '../../../shared/answer-note'
 // Só em desenvolvimento, fora do Electron: imita a ponte do preload para revisar as telas no navegador.
 // Conteúdo sintético, apenas para teste visual.
 import { dict, type Lang } from '../../../shared/i18n'
+import { readTags } from '../../../shared/tags'
 import type { LibraryNode, Settings } from '../../../shared/types'
 
 const params = new URLSearchParams(location.search)
@@ -14,6 +15,7 @@ const sample = `---
 data: 2026-11-17 14:30
 duracao: 42 min
 origem: Google Meet (Chrome)
+tags: [canal, P1]
 ---
 
 # Planejamento do canal em dezembro
@@ -37,8 +39,8 @@ origem: Google Meet (Chrome)
 
 ## Próximos passos
 
-- [ ] Montar o roteiro do especial — Marina
-- [ ] Medir a cota de voz até sexta
+- Montar o roteiro do especial — Marina
+- Medir a cota de voz até sexta
 
 ## Transcrição
 
@@ -75,8 +77,8 @@ source: Google Meet (Chrome)
 
 ## Next steps
 
-- [ ] Send the updated timeline to sales — Ana
-- [ ] Book the five customer sessions
+- Send the updated timeline to sales — Ana
+- Book the five customer sessions
 
 ## Transcript
 
@@ -105,7 +107,10 @@ function tree(): LibraryNode[] {
     let level = root
     parts.forEach((part, i) => {
       const sub = parts.slice(0, i + 1).join('/')
-      if (i === parts.length - 1) level.push({ kind: 'file', name: part.replace(/\.md$/, ''), path: sub })
+      if (i === parts.length - 1) {
+        const tags = readTags(files.get(path) ?? '')
+        level.push({ kind: 'file', name: part.replace(/\.md$/, ''), path: sub, ...(tags.length ? { tags } : {}) })
+      }
       else {
         let folder = level.find((n) => n.path === sub)
         if (!folder) level.push((folder = { kind: 'folder', name: part, path: sub, children: [] }))
@@ -144,6 +149,7 @@ const stage = params.get('stage')
 
 window.talkflow = {
   platform: (params.get('platform') ?? 'darwin') as NodeJS.Platform,
+  appVersion: async () => '0.6.0',
   settings: {
     get: async () => settings,
     update: async (p) => (settings = { ...settings, ...p }),
@@ -169,11 +175,6 @@ window.talkflow = {
     trash: async (rel) => (files.delete(rel) ? 'undo' : null),
     trashMany: async (rels) => ({ count: rels.filter((r) => files.delete(r)).length, undoId: 'undo' }),
     undoTrash: async () => [],
-    tasks: async () =>
-      [...files.entries()].flatMap(([path, c]) =>
-        c.split('\n').flatMap((l, line) => (l.startsWith('- [ ] ') ? [{ path, line, text: l.slice(6) }] : []))
-      ),
-    setTask: async () => true,
     setPinned: async (rel, on) => (settings = { ...settings, pinned: on ? [...settings.pinned, rel] : settings.pinned.filter((p) => p !== rel) }),
     reveal: async () => undefined,
     resummarize: async (rel) => ({ ok: true as const, markdown: files.get(rel) ?? '' }),
@@ -260,6 +261,13 @@ window.talkflow = {
     ]
   },
   window: { show: async () => undefined },
+  audio: { clip: async () => ({ ok: false as const, reason: 'gone' as const }) },
+  voices: {
+    people: async () => [{ name: 'Marina', updatedAt: new Date().toISOString(), samples: 2 }],
+    forget: async () => [],
+    learn: async () => undefined,
+    labels: async () => []
+  },
   update: {
     get: async () => (params.has('update') ? { version: '0.2.1', state: (params.get('update') as 'available' | 'ready') || 'available' } : null),
     apply: async () => undefined,

@@ -93,21 +93,25 @@ export function mergeTracks(mic: Segment[], system: Segment[]): Turn[] {
   for (const seg of all) {
     const text = collapseRepeats(seg.text)
     const prev = turns[turns.length - 1]
-    const sameSpeaker = prev && prev.speaker === seg.speaker && prev.voice === seg.voice
+    const sameSpeaker = prev && prev.speaker === seg.speaker && prev.voice === seg.voice && prev.name === seg.name
     const shortGap = seg.start - lastEnd <= MAX_GAP_SEC
     const fits = prev && prev.text.length + text.length < MAX_TURN_CHARS
     if (sameSpeaker && shortGap && fits) {
       prev.text = `${prev.text} ${text}`
     } else {
-      turns.push(seg.voice ? { speaker: seg.speaker, voice: seg.voice, start: seg.start, text } : { speaker: seg.speaker, start: seg.start, text })
+      const turn: Turn = { speaker: seg.speaker, start: seg.start, text }
+      if (seg.voice) turn.voice = seg.voice
+      if (seg.name) turn.name = seg.name
+      turns.push(turn)
     }
     lastEnd = Math.max(lastEnd, seg.end)
   }
   return turns
 }
 
-/** Nome de quem falou: "Você", "Outros" ou "Outros 2" quando as vozes foram separadas. */
-export function speakerLabel(t: Pick<Turn, 'speaker' | 'voice'>, labels: Record<Turn['speaker'], string>): string {
+/** Nome de quem falou: "Você", "Outros", "Outros 2" quando as vozes foram separadas, ou o nome da voz reconhecida. */
+export function speakerLabel(t: Pick<Turn, 'speaker' | 'voice' | 'name'>, labels: Record<Turn['speaker'], string>): string {
+  if (t.name) return t.name
   return t.voice ? `${labels[t.speaker]} ${t.voice}` : labels[t.speaker]
 }
 
