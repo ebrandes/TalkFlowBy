@@ -77,7 +77,9 @@ describe('gravação', () => {
     const second = sessions()[1]
     await send('command:stop', {})
     await until(() => existsSync(join(audioDir, second, 'meta.json')), 30_000)
-    const log = readFileSync(join(home, 'data', 'activity.jsonl'), 'utf8')
-    expect(log.match(/"kind":"rec-stop"/g)?.length).toBe(2)
+    // O histórico é gravado logo depois do meta.json; espera ele chegar ao disco.
+    const stops = (): number => readFileSync(join(home, 'data', 'activity.jsonl'), 'utf8').match(/"kind":"rec-stop"/g)?.length ?? 0
+    await until(() => stops() >= 2, 10_000)
+    expect(stops()).toBe(2)
   }, 60_000)
 })
