@@ -7,6 +7,8 @@ export interface Segment {
   speaker: Speaker
   /** Voz dentro de "Outros" (1, 2, 3…), quando o app separou quem falou. */
   voice?: number
+  /** Nome da pessoa, quando o app reconheceu a voz de uma reunião anterior. */
+  name?: string
   start: number
   end: number
   text: string
@@ -16,6 +18,7 @@ export interface Segment {
 export interface Turn {
   speaker: Speaker
   voice?: number
+  name?: string
   start: number
   text: string
 }
@@ -65,6 +68,8 @@ export interface LibraryNode {
   /** Caminho relativo à pasta raiz, com `/`. */
   path: string
   modifiedAt?: number
+  /** Tags do cabeçalho da nota (`tags: [a, b]`). */
+  tags?: string[]
   children?: LibraryNode[]
 }
 
@@ -108,6 +113,8 @@ export interface Settings {
   pinned: string[]
   /** Endereço do repositório Git para sincronizar as notas entre computadores; vazio desliga. */
   syncRemote: string
+  /** Última versão cujas novidades a pessoa já viu (ausente antes da 0.6.0). */
+  lastSeenVersion?: string
 }
 
 export type SyncState = 'off' | 'idle' | 'syncing' | 'error'
@@ -170,14 +177,6 @@ export interface FailedRecording {
   durationSec: number
   error: string
   attempts: number
-}
-
-/** Item "- [ ]" de uma nota, para a lista de pendências. */
-export interface OpenTask {
-  path: string
-  /** Linha da nota onde o item está (começando em 0). */
-  line: number
-  text: string
 }
 
 /** Resposta da pesquisa inteligente (pergunta em linguagem natural respondida pelo Haiku). */

@@ -14,7 +14,8 @@ import { pickForSummary, placeShots, plainTextWithShots, readShots, shotLabel } 
 import { prepareRange, readProgress, removeChunks, TRACKS } from './track'
 import { transcribe } from './whisper'
 import { toWav16k } from './transcode'
-import { assignVoices, type VoiceTurn } from '../voices/assign'
+import { assignVoicesDetailed, type VoiceTurn } from '../voices/assign'
+import type { DiarizeResult } from '../voices/diarize'
 import { markDone, markProcessing } from '../recovery'
 import { friendlyError } from '../errors'
 
@@ -36,7 +37,11 @@ export interface RunDeps {
   language: string
   keepAudio: boolean
   /** Separa as vozes de "Outros" (Outros 1, Outros 2…); sem isso, fica só "Outros". */
-  voices?: (wav: string, durationSec: number) => Promise<VoiceTurn[] | null>
+  voices?: (wav: string, durationSec: number) => Promise<VoiceTurn[] | DiarizeResult | null>
+  /** Reconhece pessoas já nomeadas pelas impressões das vozes (chave da voz → nome). */
+  recognize?: (prints: Record<string, number[]>) => Promise<Record<string, string>>
+  /** Guarda as impressões das vozes da nota nova (rótulo na transcrição → impressão), esperando um nome. */
+  rememberVoices?: (notePath: string, prints: Record<string, number[]>) => Promise<void>
   /** Desenhar o fluxo no fim da nota quando houver um. */
   drawFlows?: boolean
   summary: SummarizeOptions
@@ -90,10 +95,15 @@ export async function processRecording(input: RunInput, deps: RunDeps): Promise<
     await removeChunks(item.chunks)
     before += item.chunks.length
   }
+  let notePrints: Record<string, number[]> = {}
   if (deps.voices && segments['Outros'].length) {
     onStatus({ stage: 'voices' })
-    const voices = await voicesJob
-    if (voices) segments['Outros'] = assignVoices(segments['Outros'], voices)
+    const found = await voicesJob
+    if (found) {
+      const named = await nameVoices(segments['Outros'], found, deps.recognize, t.doc.others)
+      segments['Outros'] = named.segments
+      notePrints = named.prints
+    }
   }
   const turns = mergeTracks(segments['Você'], segments['Outros'])
   if (turns.length === 0 && deps.discardEmpty) {
@@ -130,6 +140,7 @@ export async function processRecording(input: RunInput, deps: RunDeps): Promise<
   const noteShots = placed.map((p) => ({ link: p.link, offsetSec: p.offsetSec, label: shotLabel(t.doc.screen, p.index, p.offsetSec) }))
   await writeFile(full, buildMeetingMarkdown(input.meta, summary, turns, t.doc, flow, noteShots), 'utf8')
 
+  if (Object.keys(notePrints).length) await deps.rememberVoices?.(rel, notePrints).catch(() => undefined)
   if (deps.keepAudio) await markDone(input.sessionDir, rel)
   else await rm(input.sessionDir, { recursive: true, force: true })
   if (!summary && turns.length > 0) deps.onSummaryFailed?.(rel)
@@ -137,8 +148,35 @@ export async function processRecording(input: RunInput, deps: RunDeps): Promise<
   return rel
 }
 
+/**
+ * Marca as falas com o número da voz e, se a voz é de alguém que já ganhou nome numa reunião
+ * anterior, com o nome. Devolve também a impressão de cada voz pelo rótulo que ela tem na nota.
+ */
+export async function nameVoices(
+  others: Segment[],
+  found: VoiceTurn[] | DiarizeResult,
+  recognize: RunDeps['recognize'],
+  othersLabel: string
+): Promise<{ segments: Segment[]; prints: Record<string, number[]> }> {
+  const { turns, prints } = Array.isArray(found) ? { turns: found, prints: {} as Record<number, number[]> } : found
+  const a = assignVoicesDetailed(others, turns)
+  // Chave da voz na nota: o número, ou "0" quando ficou só "Outros".
+  const byKey: Record<string, number[]> = {}
+  if (a.numbers.size) {
+    for (const [raw, n] of a.numbers) if (prints[raw]) byKey[String(n)] = prints[raw]
+  } else if (a.single !== null && prints[a.single]) byKey['0'] = prints[a.single]
+  const names = recognize && Object.keys(byKey).length ? await recognize(byKey).catch(() => ({}) as Record<string, string>) : {}
+  const segments = a.segments.map((s) => {
+    const name = names[String(s.voice ?? 0)]
+    return name ? { ...s, name } : s
+  })
+  const out: Record<string, number[]> = {}
+  for (const [k, print] of Object.entries(byKey)) out[names[k] ?? (k === '0' ? othersLabel : `${othersLabel} ${k}`)] = print
+  return { segments, prints: out }
+}
+
 /** Converte o áudio do sistema e separa as vozes. Qualquer falha só deixa a nota com "Outros". */
-async function findVoices(dir: string, detect: NonNullable<RunDeps['voices']>): Promise<VoiceTurn[] | null> {
+async function findVoices(dir: string, detect: NonNullable<RunDeps['voices']>): Promise<VoiceTurn[] | DiarizeResult | null> {
   const src = join(dir, 'system.webm')
   if (!existsSync(src)) return null
   const wav = join(dir, 'voices.wav')

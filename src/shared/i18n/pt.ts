@@ -8,9 +8,7 @@ export const pt: Dict = {
   folders: { meetings: 'Reuniões', notes: 'Notas' },
 
   rail: {
-    tasks: 'Pendências',
     pinned: 'Fixadas',
-    emptyTasks: 'As pendências abertas das reuniões e notas aparecem aqui.',
     newNote: 'Nova nota',
     settings: 'Configurações',
     search: 'Buscar nas notas',
@@ -44,6 +42,7 @@ export const pt: Dict = {
   },
 
   note: {
+    renameVoicesFixHint: 'Corrija um nome que o app errou, ou dê nome às vozes que ele não reconheceu.',
     pin: 'Fixar no topo da lista',
     unpin: 'Desafixar',
     renameSpeaker: 'Dar nome a quem falou',
@@ -105,6 +104,7 @@ export const pt: Dict = {
   },
 
   ask: {
+    scopeTag: (tag) => `#${tag}`,
     open: 'Perguntar ao Claude sobre as notas',
     openNote: 'Perguntar ao Claude sobre esta nota',
     title: 'Pergunte às suas notas',
@@ -158,13 +158,22 @@ export const pt: Dict = {
     microphone: 'Microfone',
     microphoneHint: 'Para gravar a sua voz',
     callAudio: 'Áudio da chamada',
-    callAudioHint: 'O macOS chama de “Gravação de Tela e Áudio do Sistema”. Nenhuma imagem é gravada.',
+    callAudioHint: 'O macOS chama de “Gravação de Tela e Áudio do Sistema”. Também serve para ler o nome da janela da reunião e separar chamadas seguidas. Nenhuma imagem é gravada.',
     allowed: 'Liberado',
     allow: 'Liberar',
     openSettings: 'Abrir ajustes'
   },
 
   settings: {
+    voices: 'Vozes lembradas',
+    voicesHint: 'Quando você dá nome a uma voz numa reunião (“Outros 1” → Ana), o app guarda a impressão da voz neste computador e usa o nome nas próximas reuniões.',
+    voicesEmpty: 'Nenhuma voz com nome ainda. Use o botão da pessoa numa nota de reunião.',
+    voiceSamples: (n) => (n === 1 ? 'Aprendida em 1 reunião' : `Aprendida em ${n} reuniões`),
+    forgetVoice: 'Esquecer',
+    about: 'Sobre',
+    version: (v) => `TalkFlowBy ${v}`,
+    whatsNew: 'Novidades',
+    whatsNewHint: 'O que mudou em cada versão.',
     shortcuts: 'Atalhos de teclado',
     shortcutRecord: 'Começar ou parar a gravação (funciona com o app em segundo plano)',
     shortcutCapture: 'Capturar a tela durante a gravação (funciona com o app em segundo plano)',
@@ -401,6 +410,32 @@ export const pt: Dict = {
     newNote: 'Nova nota',
     untitled: 'Sem título',
     stillInTray: 'O TalkFlowBy continua na bandeja do sistema, pronto para perguntar quando uma reunião começar. Clique com o botão direito no ícone para sair.'
+  },
+
+  tags: {
+    label: 'Tags',
+    filter: 'Filtrar por tag',
+    count: (n) => (n === 1 ? '1 nota' : `${n} notas`),
+    none: (tag) => `Nenhuma nota com a tag ${tag}.`,
+    add: 'Tag',
+    addFirst: 'Adicionar tag',
+    addHint: 'Marque esta nota por projeto, cliente…',
+    placeholder: 'projeto, cliente…',
+    remove: (tag) => `Tirar a tag ${tag}`
+  },
+
+  play: {
+    line: (label) => `Ouvir a partir de ${label}`,
+    player: 'Áudio da reunião',
+    close: 'Fechar o player',
+    gone: 'O áudio desta reunião não está mais guardado. Dá para guardar por mais tempo nas Configurações.',
+    failed: 'Não foi possível tocar este trecho da reunião.'
+  },
+
+  whatsNew: {
+    title: 'Novidades',
+    version: (v) => `Versão ${v}`,
+    ok: 'Entendi'
   },
 
   doc: {

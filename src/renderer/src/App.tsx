@@ -1,6 +1,8 @@
 import { AudioLines, FilePlus2, ListChecks, Mic } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { dict } from '../../shared/i18n'
+import { tagCounts } from '../../shared/tags'
+import { CHANGELOG, releasesSince, type Release } from '../../shared/changelog'
 import type { TranscriptionQuality } from '../../shared/models'
 import type { Folders, ModelStatus } from '../../shared/types'
 import { AskDialog, type AskScope } from './components/AskDialog'
@@ -12,9 +14,11 @@ import { SettingsView } from './components/Settings'
 import { SetupCard } from './components/Setup'
 import { Sidebar, type Tab } from './components/Sidebar'
 import { TopBar } from './components/TopBar'
+import { WhatsNew } from './components/WhatsNew'
 import { useApp } from './hooks/useApp'
 import { useRecording } from './hooks/useRecording'
 import { guessLang, I18nProvider, useT } from './i18n'
+import { files } from './lib/notes'
 
 export function App(): React.JSX.Element {
   const app = useApp()
@@ -37,6 +41,32 @@ function Shell({ app, folders }: { app: ReturnType<typeof useApp>; folders: Fold
   const [pendingTrash, setPendingTrash] = useState<{ paths: string[]; done: (ok: boolean) => void } | null>(null)
   const [asking, setAsking] = useState(false)
   const [askScope, setAskScope] = useState<AskScope>('note')
+  const [tag, setTag] = useState<string | null>(null)
+  const [whatsNew, setWhatsNew] = useState<Release[]>([])
+  const version = useRef<string | null>(null)
+  const settingsLoaded = Boolean(app.settings)
+
+  // Depois de atualizar, mostra uma vez o que mudou. Instalação nova só guarda a versão.
+  useEffect(() => {
+    if (!settingsLoaded || version.current) return
+    void window.talkflow.appVersion().then(async (v) => {
+      version.current = v
+      const seen = app.settings?.lastSeenVersion
+      if (seen === v) return
+      const fresh = seen ? releasesSince(seen, v) : []
+      if (fresh.length) setWhatsNew(fresh)
+      else app.setSettings(await window.talkflow.settings.update({ lastSeenVersion: v }))
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settingsLoaded])
+
+  const closeWhatsNew = async (): Promise<void> => {
+    setWhatsNew([])
+    if (version.current && app.settings?.lastSeenVersion !== version.current) {
+      app.setSettings(await window.talkflow.settings.update({ lastSeenVersion: version.current }))
+    }
+  }
+  const knownTags = useMemo(() => tagCounts(files(app.tree).map((f) => f.tags)).map((x) => x.tag), [app.tree])
 
   const openAsk = (scope: AskScope): void => {
     setAskScope(scope)
@@ -49,14 +79,14 @@ function Shell({ app, folders }: { app: ReturnType<typeof useApp>; folders: Fold
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'j') {
         e.preventDefault()
         setAsking((was) => {
-          if (!was) setAskScope(app.selected ? 'note' : 'all')
+          if (!was) setAskScope(app.selected ? 'note' : tag ? 'tag' : 'all')
           return !was
         })
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [app.selected])
+  }, [app.selected, tag])
 
   const showToast = (message: string, action?: Toast['action']): void => {
     setToast({ message, action })
@@ -115,7 +145,7 @@ function Shell({ app, folders }: { app: ReturnType<typeof useApp>; folders: Fold
   const open = (rel: string | null): void => {
     setShowSettings(false)
     setPreview('')
-    if (rel) setTab((cur) => (cur === 'tasks' ? cur : rel.startsWith(folders.notes) ? 'notes' : 'meetings'))
+    if (rel) setTab(rel.startsWith(folders.notes) ? 'notes' : 'meetings')
     app.select(rel)
   }
 
@@ -125,7 +155,7 @@ function Shell({ app, folders }: { app: ReturnType<typeof useApp>; folders: Fold
     open(rel)
   }
 
-  const fallback = showSettings ? t.settings.title : tab === 'meetings' ? t.rail.meetings : tab === 'tasks' ? t.rail.tasks : t.rail.notes
+  const fallback = showSettings ? t.settings.title : tab === 'meetings' ? t.rail.meetings : t.rail.notes
 
   return (
     <div className={`shell platform-${window.talkflow.platform}`}>
@@ -139,9 +169,11 @@ function Shell({ app, folders }: { app: ReturnType<typeof useApp>; folders: Fold
         onSelect={open}
         onNewNote={() => void newNote()}
         onSettings={() => setShowSettings(true)}
-        onAsk={() => openAsk('all')}
+        onAsk={() => openAsk(tag ? 'tag' : 'all')}
         onTrashMany={askTrashMany}
         pinned={app.settings?.pinned ?? []}
+        tag={tag}
+        onTag={setTag}
       />
       <main className="main">
         <TopBar
@@ -161,7 +193,7 @@ function Shell({ app, folders }: { app: ReturnType<typeof useApp>; folders: Fold
           blockedReason={app.model.ready ? null : t.bar.missingModel}
         />
         {showSettings && app.settings ? (
-          <SettingsView settings={app.settings} model={app.model} onChange={app.setSettings} onClose={() => setShowSettings(false)} />
+          <SettingsView settings={app.settings} model={app.model} onChange={app.setSettings} onClose={() => setShowSettings(false)} onWhatsNew={() => setWhatsNew(CHANGELOG)} />
         ) : app.selected ? (
           <NoteView
             key={app.revision}
@@ -172,6 +204,8 @@ function Shell({ app, folders }: { app: ReturnType<typeof useApp>; folders: Fold
             onPinned={app.setSettings}
             onAsk={() => openAsk('note')}
             onOpenNote={open}
+            knownTags={knownTags}
+            onTagsChanged={() => void app.refresh()}
             onDeleted={async (undoId) => {
               const was = app.selected
               await app.refresh()
@@ -195,6 +229,7 @@ function Shell({ app, folders }: { app: ReturnType<typeof useApp>; folders: Fold
       <AskDialog
         open={asking}
         notePath={showSettings ? null : app.selected}
+        tag={tag}
         scope={askScope}
         onScope={setAskScope}
         onClose={() => setAsking(false)}
@@ -209,6 +244,7 @@ function Shell({ app, folders }: { app: ReturnType<typeof useApp>; folders: Fold
         }}
         onToast={showToast}
       />
+      <WhatsNew releases={whatsNew} lang={app.settings?.uiLanguage ?? 'en'} onClose={() => void closeWhatsNew()} />
       {toast && (
         <div className="toast" role="status">
           <span>{toast.message}</span>

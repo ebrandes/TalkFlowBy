@@ -72,10 +72,12 @@ function load(): Stored {
       stored = {}
     }
   }
-  const migrated = { ...migrateLanguage(stored), ...migrateAudio(stored) }
+  // Quem já usava o app antes das "Novidades" (0.6.0) vê o que mudou; instalação nova não.
+  const seen: Partial<Stored> = existsSync(file()) && stored.lastSeenVersion === undefined ? { lastSeenVersion: '0.5.0' } : {}
+  const migrated = { ...migrateLanguage(stored), ...migrateAudio(stored), ...seen }
   cache = { ...defaults(), ...stored, ...inherited(stored), ...migrated }
   // Fixa idioma e nomes de pasta na primeira abertura; trocar o idioma do sistema depois não move as notas.
-  if (!stored.folders || !stored.uiLanguage || migrated.languageMigrated || migrated.audioDays !== undefined) void save(cache)
+  if (!stored.folders || !stored.uiLanguage || migrated.languageMigrated || migrated.audioDays !== undefined || seen.lastSeenVersion) void save(cache)
   return cache
 }
 

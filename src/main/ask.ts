@@ -6,6 +6,7 @@ import { resolveInside } from './library'
 import { API_MODEL, isolatedCliArgs, run } from './pipeline/summarize'
 import { mdFiles } from './search'
 import { claudePath } from './setup/binaries'
+import { hasTag, readTags } from '../shared/tags'
 
 const CLI_TIMEOUT_MS = 3 * 60_000
 /** Cerca de 100 mil tokens de notas: cabe com folga no Haiku e mantém a resposta rápida. */
@@ -15,6 +16,8 @@ export interface AskOptions {
   provider: SummaryProvider
   apiKey?: string | null
   lang: UiLang
+  /** Só as notas com esta tag (quando não é uma nota só). */
+  tag?: string | null
 }
 
 export interface NoteDoc {
@@ -90,7 +93,7 @@ export function citedIds(answer: string, max: number): number[] {
 }
 
 /** Lê as notas do escopo pedido: uma só, ou todas da pasta, das mais novas para as mais antigas. */
-export async function loadNotes(root: string, path: string | null): Promise<NoteDoc[]> {
+export async function loadNotes(root: string, path: string | null, tag: string | null = null): Promise<NoteDoc[]> {
   if (path) return [{ path, text: await readFile(resolveInside(root, path), 'utf8') }]
   const files = await mdFiles(root)
   const withTime = await Promise.all(files.map(async (f) => ({ f, t: (await stat(f).catch(() => null))?.mtimeMs ?? 0 })))
@@ -98,6 +101,7 @@ export async function loadNotes(root: string, path: string | null): Promise<Note
   const out: NoteDoc[] = []
   for (const { f } of withTime) {
     const text = await readFile(f, 'utf8').catch(() => '')
+    if (tag && !hasTag(readTags(text), tag)) continue
     if (text.trim()) out.push({ path: relative(root, f).split(sep).join('/'), text })
   }
   return out
@@ -147,7 +151,8 @@ async function answer(prompt: string, opts: AskOptions): Promise<string> {
 export async function askNotes(root: string, question: string, path: string | null, opts: AskOptions): Promise<AskResult> {
   const q = question.trim()
   if (!q) throw new Error(opts.lang === 'pt' ? 'Escreva uma pergunta.' : 'Type a question.')
-  const notes = await loadNotes(root, path)
+  const notes = await loadNotes(root, path, opts.tag ?? null)
+  if (notes.length === 0 && opts.tag && !path) throw new Error(opts.lang === 'pt' ? `Nenhuma nota tem a tag ${opts.tag}.` : `No note has the tag ${opts.tag}.`)
   if (notes.length === 0) throw new Error(opts.lang === 'pt' ? 'Ainda não há notas para consultar.' : 'There are no notes to ask about yet.')
   const { included, omitted, trimmed } = packNotes(notes)
   if (included.length === 0) throw new Error(opts.lang === 'pt' ? 'A nota é grande demais para consultar.' : 'The note is too large to ask about.')

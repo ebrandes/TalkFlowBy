@@ -61,7 +61,7 @@ describe('gerar o resumo de novo', () => {
     const next = rebuildWithSummary(parts, summary)
     expect(next).not.toContain(pt.doc.noSummary)
     expect(next).toContain('# Migração do pagamento')
-    expect(next).toContain('- [ ] Avisar o time — Ana')
+    expect(next).toContain('- Avisar o time — Ana')
     expect(next).toContain('![Tela 1 · 00:03](x%20-%20telas/tela-01.jpg)')
     expect(next.startsWith('---\ndata: 2026-11-27 09:00')).toBe(true)
     // Rodar de novo sobre a nota já resumida dá o mesmo resultado.

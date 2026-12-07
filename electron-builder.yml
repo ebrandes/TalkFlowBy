@@ -34,7 +34,7 @@ mac:
   extendInfo:
     NSMicrophoneUsageDescription: TalkFlowBy records your voice in the meetings you choose to record.
     NSAudioCaptureUsageDescription: TalkFlowBy records the call audio (the other participants' voices) in the meetings you choose to record.
-    NSScreenCaptureUsageDescription: macOS requires this permission for TalkFlowBy to capture the call audio. No image of your screen is recorded.
+    NSScreenCaptureUsageDescription: macOS requires this permission for TalkFlowBy to capture the call audio and read the meeting window names, to keep back-to-back calls apart. No image of your screen is recorded.
     LSUIElement: false
 win:
   artifactName: ${productName}-${version}-windows-setup.${ext}

@@ -1,12 +1,14 @@
 import type { AnswerNoteInput } from '../shared/answer-note'
-import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
-import type { OpenTask, Settings, Track } from '../shared/types'
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import type { Settings, Track } from '../shared/types'
 import { askNotes } from './ask'
 import { askMicrophone, readPermissions } from './capture'
 import type { Controller } from './controller'
 import * as lib from './library'
 import { searchNotes } from './search'
-import { listOpenTasks, setTaskDone } from './tasks'
+import { audioClip, findSessionDir } from './playback'
+import { forgetPerson, learnNames, renameNotePath } from './voices/prints'
+import { join } from 'node:path'
 import { getApiKey, getSettings, setApiKey, tr, updateSettings } from './settings'
 
 const root = (): string => getSettings().rootDir
@@ -33,9 +35,9 @@ export function registerIpc(c: Controller): void {
 
   ipcMain.handle('library:tree', () => lib.listTree(root(), getSettings().folders))
   ipcMain.handle('library:search', (_e, query: string) => searchNotes(root(), query))
-  ipcMain.handle('ai:ask', (_e, question: string, path: string | null) => {
+  ipcMain.handle('ai:ask', (_e, question: string, path: string | null, tag?: string | null) => {
     const s = getSettings()
-    return askNotes(root(), question, path, { provider: s.summaryProvider, apiKey: getApiKey(), lang: s.uiLanguage })
+    return askNotes(root(), question, path, { provider: s.summaryProvider, apiKey: getApiKey(), lang: s.uiLanguage, tag: typeof tag === 'string' ? tag : null })
   })
   ipcMain.handle('library:read', (_e, rel: string) => lib.readNote(root(), rel))
   // Toda mudança nas notas agenda uma sincronização (um minuto depois, para juntar as edições).
@@ -54,18 +56,13 @@ export function registerIpc(c: Controller): void {
     // Nota fixada continua fixada com o nome novo.
     const pinned = getSettings().pinned
     if (next !== rel && pinned.includes(rel)) await updateSettings({ pinned: pinned.map((p) => (p === rel ? next : p)) })
+    // As vozes guardadas da reunião seguem a nota.
+    if (next !== rel) await c.voicePrints.update((f) => renameNotePath(f, rel, next)).catch(() => undefined)
     return next
   })
   ipcMain.handle('library:trash', async (_e, rel: string) => (await edited(lib.trashNotes(root(), [rel]))).undoId)
   ipcMain.handle('library:trashMany', (_e, rels: string[]) => edited(lib.trashNotes(root(), rels)))
   ipcMain.handle('library:undoTrash', (_e, id: string) => edited(lib.undoTrash(id)))
-  ipcMain.handle('library:tasks', () => listOpenTasks(root()))
-  ipcMain.handle('library:setTask', async (_e, task: OpenTask, done: boolean) => {
-    const ok = await edited(setTaskDone(root(), task, done))
-    // A nota pode estar aberta no editor: recarrega sem aviso, para a marcação não se perder.
-    if (ok) c.send('note:changedOutside', { path: task.path, quiet: true })
-    return ok
-  })
   ipcMain.handle('library:setPinned', async (_e, rel: string, pinned: boolean) => {
     const set = new Set(getSettings().pinned)
     if (pinned) set.add(rel)
@@ -142,6 +139,33 @@ export function registerIpc(c: Controller): void {
 
   ipcMain.handle('prompt:answer', (_e, answer: 'record' | 'later' | 'never') => c.answerPrompt(answer))
   ipcMain.handle('window:show', () => c.show())
+  ipcMain.handle('app:version', () => app.getVersion())
+
+  // Ouvir o trecho de uma fala da transcrição.
+  ipcMain.handle('audio:clip', async (_e, rel: string, fromSec: number) => {
+    try {
+      const md = await lib.readNote(root(), rel)
+      const dir = await findSessionDir(join(root(), '.audio'), rel, md)
+      if (!dir) return { ok: false as const, reason: 'gone' as const }
+      const data = await audioClip(dir, Math.max(0, Number(fromSec) || 0))
+      return { ok: true as const, data: new Uint8Array(data) }
+    } catch (err) {
+      return { ok: false as const, reason: (err as Error).message === 'no-audio' ? ('gone' as const) : ('error' as const) }
+    }
+  })
+
+  // Vozes lembradas.
+  ipcMain.handle('voices:people', () => c.voicePrints.people())
+  ipcMain.handle('voices:forget', async (_e, name: string) => {
+    await c.voicePrints.update((f) => forgetPerson(f, String(name)))
+    return c.voicePrints.people()
+  })
+  ipcMain.handle('voices:learn', async (_e, rel: string, names: Record<string, string>) => {
+    if (!names || typeof names !== 'object') return
+    await c.voicePrints.update((f) => learnNames(f, rel, names))
+  })
+  /** Rótulos da nota que têm a voz guardada (para corrigir um nome dado pelo app). */
+  ipcMain.handle('voices:labels', async (_e, rel: string) => Object.keys((await c.voicePrints.read()).notes[rel]?.voices ?? {}))
   ipcMain.handle('update:get', () => c.update)
   ipcMain.handle('update:apply', () => c.update && c.updater.apply(c.update))
 }

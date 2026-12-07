@@ -58,6 +58,12 @@ transcripts on someone else's server. TalkFlowBy does the useful part on your ma
   it is drawn as an image; without it, as a [Mermaid](https://mermaid.js.org) diagram that GitHub
   and Obsidian render.
 - **Finds anything.** Search looks inside every note, not just titles, ignoring accents.
+- **Play the moment.** Hover a line of the transcript and click ▶ to hear that part of the
+  meeting, both sides mixed, while the audio is kept (30 days by default).
+- **Remembers voices.** Name "Others 1" once and the same person shows up by name in your next
+  meetings. The voiceprint stays on your computer; forget it any time in Settings.
+- **Tags.** Tag meetings and notes by project or client (`tags: [acme]` in the note header,
+  like Obsidian), filter the list by tag and ask Claude only about one tag.
 - **Lives in your vault.** Point the notes folder at your Obsidian vault in Settings.
 - **Stays up to date.** Checks GitHub for new versions; on Windows it downloads and installs
   on restart.
@@ -117,6 +123,7 @@ A note looks like this:
 date: 2026-11-17 14:30
 duration: 42 min
 source: Google Meet (Chrome)
+tags: [launch, acme]
 ---
 
 # Q4 launch plan
@@ -135,8 +142,8 @@ source: Google Meet (Chrome)
 
 ## Next steps
 
-- [ ] Send the updated timeline to sales — Ana
-- [ ] Prepare the press kit
+- Send the updated timeline to sales — Ana
+- Prepare the press kit
 
 ## Transcript
 

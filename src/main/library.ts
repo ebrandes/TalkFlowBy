@@ -1,9 +1,10 @@
 import { shell } from 'electron'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises'
+import { mkdir, open, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import type { Folders, LibraryNode } from '../shared/types'
 import { answerNoteBody, answerTitle, type AnswerNoteInput, type AnswerNoteLabels } from '../shared/answer-note'
+import { readTags } from '../shared/tags'
 import { safeName, uniqueName } from './pipeline/filename'
 import { forgetOwnWrite, rememberOwnWrite } from './watcher'
 
@@ -22,6 +23,19 @@ export async function ensureRoot(root: string, folders: Folders): Promise<void> 
   await mkdir(join(root, folders.notes), { recursive: true })
 }
 
+/** Só o começo do arquivo, onde fica o cabeçalho: ler a transcrição inteira de cada nota seria lento. */
+async function head(file: string, bytes = 4096): Promise<string> {
+  const fh = await open(file, 'r').catch(() => null)
+  if (!fh) return ''
+  try {
+    const buf = Buffer.alloc(bytes)
+    const { bytesRead } = await fh.read(buf, 0, bytes, 0)
+    return buf.subarray(0, bytesRead).toString('utf8')
+  } finally {
+    await fh.close()
+  }
+}
+
 async function walk(root: string, dir: string, meetings: string): Promise<LibraryNode[]> {
   const entries = await readdir(dir, { withFileTypes: true })
   const nodes: LibraryNode[] = []
@@ -31,7 +45,8 @@ async function walk(root: string, dir: string, meetings: string): Promise<Librar
     const path = toPosix(relative(root, full))
     if (e.isDirectory()) nodes.push({ kind: 'folder', name: e.name, path, children: await walk(root, full, meetings) })
     else if (e.name.toLowerCase().endsWith('.md')) {
-      nodes.push({ kind: 'file', name: e.name.replace(/\.md$/i, ''), path, modifiedAt: (await stat(full)).mtimeMs })
+      const tags = readTags(await head(full))
+      nodes.push({ kind: 'file', name: e.name.replace(/\.md$/i, ''), path, modifiedAt: (await stat(full)).mtimeMs, ...(tags.length ? { tags } : {}) })
     }
   }
   // Pastas de data e reuniões: mais recentes primeiro. Notas: ordem alfabética.

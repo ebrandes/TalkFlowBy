@@ -59,9 +59,20 @@ describe('app aberto', () => {
     expect(readFileSync(join(dir, file!), 'utf8')).toContain('Nota do teste de fumaça')
   })
 
-  it('abre as configurações e a aba de pendências sem erro', async () => {
-    await win.click('[role=tab]:nth-child(3)')
-    await win.waitForSelector('.list-empty')
+  it('marca a nota com uma tag e filtra a lista por ela', async () => {
+    await win.click('.tag-add')
+    await win.keyboard.type('fumaça')
+    await win.keyboard.press('Enter')
+    await win.waitForSelector('.tag-bar .tag-chip')
+    const settings = await win.evaluate(() => (window as unknown as Bridge).talkflow.settings.get())
+    const dir = join(settings.rootDir, settings.folders.notes)
+    const file = readdirSync(dir).find((f) => f.endsWith('.md'))!
+    expect(readFileSync(join(dir, file), 'utf8')).toMatch(/^---\ntags: \[fumaça\]\n---\n/)
+    await win.click('.tag-bar .tag-chip')
+    expect(await win.locator('.tag-bar .tag-chip.on').count()).toBe(1)
+  })
+
+  it('abre as configurações e as novidades sem erro', async () => {
     const mod = process.platform === 'darwin' ? 'Meta' : 'Control'
     await win.keyboard.press(`${mod}+Comma`)
     await win.waitForSelector('.settings')
@@ -70,6 +81,9 @@ describe('app aberto', () => {
     await win.getByRole('button', { name: /^(Show|Ver)$/ }).click()
     await win.waitForSelector('.activity-list li')
     expect(await win.locator('.activity-list li').count()).toBeGreaterThanOrEqual(1)
+    await win.getByRole('button', { name: /^(What’s new|Novidades)$/ }).click()
+    await win.waitForSelector('.whats-new[open]')
+    await win.keyboard.press('Escape')
     expect(errors).toEqual([])
   })
 

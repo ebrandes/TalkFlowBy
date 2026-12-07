@@ -3,7 +3,7 @@ import { diarizeFile, type DiarizeJob } from './diarize'
 
 process.parentPort.once('message', (e: { data: DiarizeJob }) => {
   try {
-    process.parentPort.postMessage({ ok: true, turns: diarizeFile(e.data) })
+    process.parentPort.postMessage({ ok: true, result: diarizeFile(e.data) })
   } catch (err) {
     process.parentPort.postMessage({ ok: false, error: err instanceof Error ? err.message : String(err) })
   }

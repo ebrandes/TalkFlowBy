@@ -25,8 +25,8 @@ origem: Google Meet
 
 ## Próximos passos
 
-- [ ] Montar roteiro do especial — Marina
-- [ ] Medir cota de voz
+- Montar roteiro do especial — Marina
+- Medir cota de voz
 
 ## Transcrição
 
