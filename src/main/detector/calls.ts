@@ -96,3 +96,22 @@ export function callsInWindows(appId: string, windows: WindowInfo[]): CallIdenti
 export function isBrowser(appId: string): boolean {
   return appId in BROWSER_EXES || appId === 'safari'
 }
+
+/**
+ * Títulos que ajudam a entender a detecção, para o histórico: todas as janelas do Teams e,
+ * nos navegadores, só as abas de reunião (Meet/Teams), para não guardar o resto da navegação.
+ */
+export function meetingTitles(windows: WindowInfo[]): string[] {
+  const out = new Set<string>()
+  for (const w of windows) {
+    const exe = w.exe.toLowerCase()
+    const title = w.title.trim()
+    if (!title) continue
+    const isTeamsApp = exe === 'ms-teams.exe' || exe === 'teams.exe'
+    const looksLikeMeeting = /\|\s*microsoft teams/i.test(title) || meetTitle(title) !== null
+    if (isTeamsApp || (TEAMS_EXES.includes(exe) && /teams/i.test(title)) || (Object.values(BROWSER_EXES).includes(exe) && looksLikeMeeting)) {
+      out.add(`${exe}: ${title}`)
+    }
+  }
+  return [...out].sort()
+}

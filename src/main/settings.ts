@@ -6,8 +6,11 @@ import { dict, langFromLocale } from '../shared/i18n'
 import { defaultQuality } from '../shared/models'
 import type { Settings } from '../shared/types'
 import { followUiLanguage, repairedLanguage } from './language'
+import { migrateAudio } from './audio-retention'
 
 interface Stored extends Omit<Settings, 'hasApiKey'> {
+  /** Até a 0.4.0: guardar o áudio (sim/não). Virou `audioDays`. */
+  keepAudio?: boolean
   apiKeyEncrypted?: string
   /** O idioma das reuniões já foi acertado com o do app (veja `migrateLanguage`). */
   languageMigrated?: boolean
@@ -41,7 +44,7 @@ function defaults(): Stored {
     language: defaultLanguage(),
     languageMigrated: true,
     summaryProvider: 'auto',
-    keepAudio: false,
+    audioDays: 30,
     liveTranscription: true,
     pinned: [],
     detectMeetings: true,
@@ -69,10 +72,10 @@ function load(): Stored {
       stored = {}
     }
   }
-  const migrated = migrateLanguage(stored)
+  const migrated = { ...migrateLanguage(stored), ...migrateAudio(stored) }
   cache = { ...defaults(), ...stored, ...inherited(stored), ...migrated }
   // Fixa idioma e nomes de pasta na primeira abertura; trocar o idioma do sistema depois não move as notas.
-  if (!stored.folders || !stored.uiLanguage || migrated.languageMigrated) void save(cache)
+  if (!stored.folders || !stored.uiLanguage || migrated.languageMigrated || migrated.audioDays !== undefined) void save(cache)
   return cache
 }
 

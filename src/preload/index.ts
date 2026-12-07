@@ -1,6 +1,6 @@
 import type { AnswerNoteInput } from '../shared/answer-note'
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { AskResult, FailedRecording, OpenTask, LibraryNode, ModelStatus, PipelineStatus, Settings, SyncStatus, Track } from '../shared/types'
+import type { ActivityEvent, AskResult, FailedRecording, OpenTask, LibraryNode, ModelStatus, PipelineStatus, Settings, SyncStatus, Track } from '../shared/types'
 import type { RecordingState, StartCommand, StartExtra } from '../shared/recording'
 
 type Unsubscribe = () => void
@@ -65,6 +65,8 @@ const api = {
     autoStopped: (info: { reason: 'silence'; minutes: number } | { reason: 'meeting'; app: string }): Promise<void> =>
       ipcRenderer.invoke('rec:autoStopped', info),
     state: (): Promise<RecordingState> => ipcRenderer.invoke('rec:state'),
+    startFailed: (message: string): Promise<void> => ipcRenderer.invoke('rec:startFailed', message),
+    inputEvent: (track: Track, event: 'lost' | 'restored' | 'switched'): Promise<void> => ipcRenderer.invoke('rec:inputEvent', track, event),
     onState: (cb: (s: RecordingState) => void): Unsubscribe => on('recording:state', cb),
     onStartCommand: (cb: (p: StartCommand) => void): Unsubscribe => on('command:start', cb),
     onStopCommand: (cb: (p: { reason?: string; app?: string; force?: boolean }) => void): Unsubscribe => on('command:stop', cb),
@@ -97,6 +99,9 @@ const api = {
   },
   prompt: {
     answer: (answer: 'record' | 'later' | 'never'): Promise<void> => ipcRenderer.invoke('prompt:answer', answer)
+  },
+  activity: {
+    recent: (): Promise<ActivityEvent[]> => ipcRenderer.invoke('activity:recent')
   },
   window: { show: (): Promise<void> => ipcRenderer.invoke('window:show') },
   update: {

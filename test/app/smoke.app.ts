@@ -66,6 +66,10 @@ describe('app aberto', () => {
     await win.keyboard.press(`${mod}+Comma`)
     await win.waitForSelector('.settings')
     expect(await win.locator('.kbd').count()).toBeGreaterThanOrEqual(5)
+    // Histórico de detecção: abre a lista (ao menos o estado do microfone já foi registrado).
+    await win.getByRole('button', { name: /^(Show|Ver)$/ }).click()
+    await win.waitForSelector('.activity-list li')
+    expect(await win.locator('.activity-list li').count()).toBeGreaterThanOrEqual(1)
     expect(errors).toEqual([])
   })
 

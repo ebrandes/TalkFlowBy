@@ -85,7 +85,8 @@ export interface Settings {
   language: string
   summaryProvider: SummaryProvider
   hasApiKey: boolean
-  keepAudio: boolean
+  /** Dias que o áudio fica guardado depois da nota pronta: 0 apaga na hora, -1 guarda para sempre. */
+  audioDays: number
   /** Transcrever durante a reunião, para a nota ficar pronta logo depois do fim. */
   liveTranscription: boolean
   detectMeetings: boolean
@@ -191,4 +192,40 @@ export interface AskResult {
   omitted: number
   /** Notas enviadas só com o resumo, sem a transcrição. */
   trimmed: number
+}
+
+/** Tipos de evento do histórico de detecção (Configurações → Histórico). */
+export type ActivityKind =
+  | 'signals'
+  | 'call-start'
+  | 'call-end'
+  | 'call-switch'
+  | 'rec-start'
+  | 'rec-stop'
+  | 'rec-retry'
+  | 'rec-failed'
+  | 'input'
+  | 'recovered'
+  | 'suspend'
+  | 'resume'
+  | 'audio-pruned'
+
+/** Uma linha do histórico de detecção. */
+export interface ActivityEvent {
+  at: string
+  kind: ActivityKind
+  /** Nome do app da reunião (Teams, Chrome…). */
+  app?: string
+  /** Nome da reunião visto na janela. */
+  title?: string
+  /** Apps com o microfone aberto agora (eventos `signals`). */
+  apps?: string[]
+  /** Títulos de janelas de reunião vistos agora (eventos `signals`, só no Windows). */
+  windows?: string[]
+  /** Por que aconteceu: `meeting`, `silence`, `crashed`, `stalled`, `lost`, `restored`… */
+  reason?: string
+  /** Texto livre: mensagem de erro, trilha. */
+  detail?: string
+  seconds?: number
+  count?: number
 }

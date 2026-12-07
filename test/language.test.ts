@@ -10,7 +10,7 @@ describe('idioma das reuniões', () => {
     expect(followUiLanguage({ uiLanguage: 'en', language: 'es' }, { uiLanguage: 'pt' })).toEqual({ uiLanguage: 'pt' })
     expect(followUiLanguage({ uiLanguage: 'en', language: 'auto' }, { uiLanguage: 'pt' })).toEqual({ uiLanguage: 'pt' })
     expect(followUiLanguage({ uiLanguage: 'en', language: 'en' }, { uiLanguage: 'pt', language: 'en' })).toEqual({ uiLanguage: 'pt', language: 'en' })
-    expect(followUiLanguage({ uiLanguage: 'en', language: 'en' }, { keepAudio: true })).toEqual({ keepAudio: true })
+    expect(followUiLanguage({ uiLanguage: 'en', language: 'en' }, { audioDays: 7 })).toEqual({ audioDays: 7 })
     expect(followUiLanguage({ uiLanguage: 'pt', language: 'pt' }, { uiLanguage: 'en' })).toEqual({ uiLanguage: 'en' })
   })
 

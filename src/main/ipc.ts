@@ -98,13 +98,22 @@ export function registerIpc(c: Controller): void {
       auto: extra?.auto === true,
       appId: typeof extra?.appId === 'string' ? extra.appId : undefined
     })
+    c.onRecordingBegun(s)
     void c.startLive(s.dir)
     void c.warnIfLowDisk()
     c.setRecording(true)
     c.setStatus({ stage: 'recording' })
     return { id: s.id, startedAt: s.startedAt.toISOString() }
   })
-  ipcMain.on('rec:chunk', (_e, track: Track, chunk: ArrayBuffer) => c.store.append(track, chunk))
+  ipcMain.on('rec:chunk', (_e, track: Track, chunk: ArrayBuffer) => {
+    c.noteChunk()
+    c.store.append(track, chunk)
+  })
+  ipcMain.handle('rec:startFailed', (_e, message: string) => c.onStartFailed(String(message).slice(0, 300)))
+  ipcMain.handle('rec:inputEvent', (_e, track: string, event: 'lost' | 'restored' | 'switched') => {
+    if (['lost', 'restored', 'switched'].includes(event)) c.onInputEvent(track === 'system' ? 'system' : 'mic', event)
+  })
+  ipcMain.handle('activity:recent', () => c.activity.recent())
   ipcMain.handle('rec:stop', () => c.finishRecording())
   ipcMain.handle('rec:autoStopped', (_e, info: { reason: 'silence'; minutes: number } | { reason: 'meeting'; app: string }) => {
     c.notify(info.reason === 'silence' ? tr().autoStop.silence(info.minutes) : tr().autoStop.meetingEnded(info.app))

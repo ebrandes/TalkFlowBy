@@ -123,7 +123,7 @@ let settings: Settings = {
   language: lang,
   summaryProvider: 'auto',
   hasApiKey: false,
-  keepAudio: false,
+  audioDays: 30,
   liveTranscription: true,
   pinned: [],
   detectMeetings: true,
@@ -212,6 +212,8 @@ window.talkflow = {
     chunk: () => undefined,
     stop: async () => undefined,
     autoStopped: async () => undefined,
+    startFailed: async () => undefined,
+    inputEvent: async () => undefined,
     state: async () => ({
       recording,
       startedAt: recording ? new Date(Date.now() - 767_000).toISOString() : null,
@@ -250,6 +252,13 @@ window.talkflow = {
     openSettings: async () => undefined
   },
   prompt: { answer: async () => undefined },
+  activity: {
+    recent: async () => [
+      { at: new Date(Date.now() - 60_000).toISOString(), kind: 'rec-start' as const, app: 'Microsoft Teams', title: 'Daily', reason: 'auto' },
+      { at: new Date(Date.now() - 65_000).toISOString(), kind: 'call-start' as const, app: 'Microsoft Teams', title: 'Daily' },
+      { at: new Date(Date.now() - 70_000).toISOString(), kind: 'signals' as const, apps: ['Microsoft Teams'], windows: ['ms-teams.exe: Daily | Microsoft Teams'] }
+    ]
+  },
   window: { show: async () => undefined },
   update: {
     get: async () => (params.has('update') ? { version: '0.2.1', state: (params.get('update') as 'available' | 'ready') || 'available' } : null),

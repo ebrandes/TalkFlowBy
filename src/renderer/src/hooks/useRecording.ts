@@ -46,13 +46,16 @@ export function useRecording(t: Dict['recorder'], silenceMinutes: number): Recor
           silenceMinutes: minutes,
           onSilence: () => {
             void stopRef.current().then(() => window.talkflow.recording.autoStopped({ reason: 'silence', minutes }))
-          }
+          },
+          onInputEvent: (track, e) => void window.talkflow.recording.inputEvent(track, e)
         },
         { title: cmd.title, auto: cmd.auto, appId: cmd.appId }
       )
       if (!systemAudio) setWarning(t.micOnly)
     } catch (err) {
       setWarning(t.failed((err as Error).message))
+      // O processo principal tenta de novo e, se não der, avisa mesmo com a janela escondida.
+      void window.talkflow.recording.startFailed((err as Error).message)
     } finally {
       busyRef.current = false
       setBusy(false)
