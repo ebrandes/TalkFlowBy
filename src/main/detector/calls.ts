@@ -44,11 +44,18 @@ const TEAMS_SKIP = /notifica|notification|sharing control|controle de compartilh
 
 const fold = (s: string): string => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim()
 
+const EMAIL = /^[^\s@|]+@[^\s@|]+\.[^\s@|]+$/
+
 /** "Daily | Microsoft Teams" → "Daily"; seções da janela principal e janelas auxiliares → null. */
 export function teamsTitle(title: string): string | null {
   // No navegador vem depois " - Google Chrome" ou parecido; o que importa é o que vem antes do "| Microsoft Teams".
   const parts = title.split(/\s+\|\s+/).map((p) => p.trim()).filter(Boolean)
-  const kept = parts.filter((p) => !/^microsoft teams\b/i.test(p))
+  let kept = parts.filter((p) => !/^microsoft teams\b/i.test(p))
+  // Teams novo: "Reunião | Empresa | voce@empresa.com | Microsoft Teams". A conta e a empresa
+  // dela não fazem parte do nome da reunião.
+  const account = kept.findIndex((p) => EMAIL.test(p))
+  if (account === 0) return null
+  if (account > 0) kept = kept.slice(0, Math.max(1, account - 1))
   if (kept.length === 0) return null
   if (TEAMS_NAV.includes(fold(kept[0]))) return null
   const name = kept.join(' | ')

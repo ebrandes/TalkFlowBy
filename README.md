@@ -45,6 +45,9 @@ transcripts on someone else's server. TalkFlowBy does the useful part on your ma
   meeting notes and free notes.
 - **Asks at the right time.** When Teams or Google Meet starts using your microphone,
   a small prompt asks if you want to record. One click and it stays out of your way.
+- **Named after the meeting.** The note takes the meeting's name from the Teams window or the
+  Meet tab, so you find it by the name on your calendar. With no name there (Zoom, a quick
+  call), the summary writes one. Rename it any time.
 - **Stops by itself.** Recording ends when the call ends, or after a few minutes of silence
   (adjustable), so a forgotten recording never runs all day.
 - **Never loses a recording.** If the app is closed mid-recording or mid-transcription, it

@@ -25,6 +25,14 @@ describe('títulos das janelas', () => {
     expect(teamsTitle('Sharing control bar | Microsoft Teams')).toBeNull()
   })
 
+  it('tira a empresa e a conta do título do Teams novo', () => {
+    expect(teamsTitle('[Migração P1] - Daily Meeting | Acme | voce@empresa.com.br | Microsoft Teams')).toBe('[Migração P1] - Daily Meeting')
+    expect(teamsTitle('Fórum com as Lideranças Técnicas | Empresa | voce@empresa.com | Microsoft Teams')).toBe('Fórum com as Lideranças Técnicas')
+    expect(teamsTitle('Daily | Squad A | Acme | voce@empresa.com | Microsoft Teams')).toBe('Daily | Squad A')
+    expect(teamsTitle('Planejamento | voce@empresa.com | Microsoft Teams')).toBe('Planejamento')
+    expect(teamsTitle('Chat | Fulano | Acme | voce@empresa.com | Microsoft Teams')).toBeNull()
+  })
+
   it('reconhece a aba do Google Meet', () => {
     expect(meetTitle('Meet - abc-defg-hij - Google Chrome')).toEqual({ key: 'meet:abc-defg-hij', title: undefined, strong: true })
     expect(meetTitle('Meet: Planejamento Q1 - Google Chrome')?.title).toBe('Planejamento Q1')
@@ -215,5 +223,14 @@ describe('SummaryRetry', () => {
     const again = new SummaryRetry(join(dir, 'retry.json'), () => dir, async () => ({ ok: true }))
     expect((await again.pending())[0]).toMatchObject({ path: 'a.md', attempts: 1 })
     expect(await again.run()).toEqual(['a.md'])
+  })
+})
+
+describe('título da nota', () => {
+  it('usa o nome da reunião e, sem ele, o assunto do resumo', async () => {
+    const { noteTitle } = await import('../src/main/pipeline/markdown')
+    expect(noteTitle({ title: '[LegalTech] Fórum' }, { assunto: 'Cache de relatórios' })).toBe('[LegalTech] Fórum')
+    expect(noteTitle({ title: '  ' }, { assunto: 'Cache de relatórios' })).toBe('Cache de relatórios')
+    expect(noteTitle({}, null)).toBe('')
   })
 })

@@ -8,7 +8,7 @@ import { summarize } from './summarize'
 import { meetingRelPath, uniqueName } from './filename'
 import { fireworksPaths } from '../setup/binaries'
 import { mermaid, renderWithFireworks, usableFlow } from './flow'
-import { buildMeetingMarkdown, type FlowBlock } from './markdown'
+import { buildMeetingMarkdown, noteTitle, type FlowBlock } from './markdown'
 import { mergeTracks } from './merge'
 import { pickForSummary, placeShots, plainTextWithShots, readShots, shotLabel } from './shots'
 import { prepareRange, readProgress, removeChunks, TRACKS } from './track'
@@ -130,7 +130,7 @@ export async function processRecording(input: RunInput, deps: RunDeps): Promise<
   }
 
   onStatus({ stage: 'saving' })
-  const assunto = summary?.assunto || input.meta.title || t.doc.fileSubject
+  const assunto = noteTitle(input.meta, summary) || t.doc.fileSubject
   const timeSep = deps.lang === 'pt' ? 'h' : '.'
   const rel = uniqueName(meetingRelPath(input.meta.startedAt, assunto, deps.meetingsFolder, timeSep), (p) => existsSync(join(deps.rootDir, p)))
   const full = join(deps.rootDir, rel)
