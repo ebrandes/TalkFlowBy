@@ -9,6 +9,10 @@ export const pt: Dict = {
 
   rail: {
     pinned: 'Fixadas',
+    today: 'Hoje',
+    yesterday: 'Ontem',
+    thisWeek: 'Esta semana',
+    groupCount: (label, n) => `${label}, ${n === 1 ? '1 reunião' : `${n} reuniões`}`,
     newNote: 'Nova nota',
     settings: 'Configurações',
     search: 'Buscar nas notas',
@@ -442,7 +446,12 @@ export const pt: Dict = {
     addFirst: 'Adicionar tag',
     addHint: 'Marque esta nota por projeto, cliente…',
     placeholder: 'projeto, cliente…',
-    remove: (tag) => `Tirar a tag ${tag}`
+    remove: (tag) => `Tirar a tag ${tag}`,
+    more: (n) => `+${n}`,
+    showAll: 'Ver todas as tags',
+    less: 'Menos',
+    find: 'Procurar tag',
+    noMatch: 'Nenhuma tag encontrada.'
   },
 
   play: {

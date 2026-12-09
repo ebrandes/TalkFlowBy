@@ -1,13 +1,24 @@
-import { FilePlus2, FileText, ListChecks, Pin, Search, Settings, Sparkles, Square, SquareCheck, Tag } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
+import { ChevronRight, FilePlus2, FileText, ListChecks, Pin, Search, Settings, Sparkles, Square, SquareCheck } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Folders, LibraryNode } from '../../../shared/types'
 import { useT } from '../i18n'
 import { tagCounts } from '../../../shared/tags'
-import { files, guideSpan, meetingGroups, noteItems, type ListItem } from '../lib/notes'
+import { files, guideSpan, meetingGroups, noteItems, type Group, type ListItem } from '../lib/notes'
 import { DateBlock } from './Stamp'
+import { TagBar } from './TagBar'
 import { UpdateBanner } from './UpdateBanner'
 
 export type Tab = 'meetings' | 'notes'
+
+/** Uma linha da lista: o título de um grupo (mês, Hoje…) ou uma nota. */
+type Row =
+  | { kind: 'head'; key: string; label: string; count: number; open: boolean; toggles: boolean }
+  | { kind: 'meeting' | 'note'; key: string; item: ListItem }
+
+/** Quantos meses (os mais recentes) começam abertos; os mais antigos ficam recolhidos. */
+const OPEN_MONTHS = 2
+const ROW_HEIGHT = { head: 36, meeting: 58, note: 38 }
 
 interface Props {
   tree: LibraryNode[]
@@ -54,12 +65,14 @@ export function Sidebar(p: Props): React.JSX.Element {
     query && !item.title.toLowerCase().includes(query.trim().toLowerCase()) ? hits.get(item.path) : undefined
   const pinnedSet = useMemo(() => new Set(p.pinned), [p.pinned])
   // Fixadas vão para um grupo no topo; as outras seguem por mês.
+  // Muda à meia-noite junto com a lista (qualquer atualização da pasta recalcula).
+  const now = useMemo(() => new Date(), [p.tree]) // eslint-disable-line react-hooks/exhaustive-deps
   const groups = useMemo(() => {
-    const all = meetingGroups(p.tree, query, p.folders, t, inContent, p.tag)
+    const all = meetingGroups(p.tree, query, p.folders, t, inContent, p.tag, now)
     const top = all.flatMap((g) => g.items).filter((i) => pinnedSet.has(i.path))
     const rest = all.map((g) => ({ ...g, items: g.items.filter((i) => !pinnedSet.has(i.path)) })).filter((g) => g.items.length)
     return top.length ? [{ label: t.rail.pinned, items: top }, ...rest] : rest
-  }, [p.tree, query, p.folders, t, inContent, pinnedSet, p.tag])
+  }, [p.tree, query, p.folders, t, inContent, pinnedSet, p.tag, now])
   const notes = useMemo(() => {
     const all = noteItems(p.tree, query, p.folders, inContent, p.tag)
     return [...all.filter((i) => pinnedSet.has(i.path)), ...all.filter((i) => !pinnedSet.has(i.path))]
@@ -71,7 +84,76 @@ export function Sidebar(p: Props): React.JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tags])
   const span = guideSpan(groups, t.months)
-  const visible = p.tab === 'meetings' ? groups.flatMap((g) => g.items) : notes
+
+  // Meses abertos ou recolhidos. Buscando ou filtrando por tag, tudo que achou fica aberto.
+  const [openState, setOpenState] = useState<Record<string, boolean>>({})
+  const filtering = Boolean(query.trim() || p.tag)
+  const isOpen = useCallback(
+    (g: Group, monthIndex: number): boolean =>
+      filtering || g.label === t.rail.pinned || g.recent === true || (openState[g.label] ?? monthIndex < OPEN_MONTHS),
+    [filtering, openState, t.rail.pinned]
+  )
+  const toggleGroup = (label: string, open: boolean): void => setOpenState((s) => ({ ...s, [label]: !open }))
+
+  const rows = useMemo<Row[]>(() => {
+    if (p.tab === 'notes') return notes.map((item) => ({ kind: 'note', key: item.path, item }))
+    const out: Row[] = []
+    let months = 0
+    for (const g of groups) {
+      const monthIndex = g.label === t.rail.pinned || g.recent ? -1 : months++
+      const open = isOpen(g, monthIndex)
+      out.push({ kind: 'head', key: `head:${g.label}`, label: g.label, count: g.items.length, open, toggles: !filtering && monthIndex >= 0 })
+      if (open) for (const item of g.items) out.push({ kind: 'meeting', key: item.path, item })
+    }
+    return out
+  }, [p.tab, notes, groups, isOpen, filtering, t.rail.pinned])
+  // Só o que está à vista: "Selecionar todas" não pega reunião de mês recolhido.
+  const visible = useMemo(() => rows.flatMap((r) => (r.kind === 'head' ? [] : [r.item])), [rows])
+
+  // Nota aberta num mês recolhido (pela busca, um link, uma reunião nova): o mês abre e a
+  // lista rola até ela, também quando a busca é limpa depois.
+  const scrollTo = useRef<string | null>(null)
+  useEffect(() => {
+    if (!p.selected) return
+    scrollTo.current = p.selected
+    const owner = groups.find((g) => g.items.some((i) => i.path === p.selected))
+    if (owner && !openState[owner.label]) setOpenState((s) => ({ ...s, [owner.label]: true }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.selected, filtering])
+
+  // Lista virtual: só as linhas à vista existem na tela, com dez ou dez mil reuniões.
+  const listRef = useRef<HTMLElement>(null)
+  const heads = useMemo(() => rows.flatMap((r, i) => (r.kind === 'head' ? [i] : [])), [rows])
+  const stickyRef = useRef(-1)
+  const rangeExtractor = useCallback(
+    (range: Range) => {
+      // O título do grupo aberto onde a lista está fica preso no topo enquanto rola.
+      const head = [...heads].reverse().find((i) => range.startIndex >= i) ?? -1
+      const row = rows[head]
+      stickyRef.current = row?.kind === 'head' && row.open ? head : -1
+      const next = new Set(defaultRangeExtractor(range))
+      if (stickyRef.current >= 0) next.add(stickyRef.current)
+      return [...next].sort((a, b) => a - b)
+    },
+    [heads, rows]
+  )
+  const virtual = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => listRef.current,
+    estimateSize: (i) => ROW_HEIGHT[rows[i].kind],
+    getItemKey: (i) => rows[i].key,
+    overscan: 10,
+    paddingEnd: 24,
+    rangeExtractor
+  })
+  useEffect(() => {
+    const target = scrollTo.current
+    if (!target) return
+    const index = rows.findIndex((r) => r.kind !== 'head' && r.item.path === target)
+    if (index < 0) return
+    scrollTo.current = null
+    virtual.scrollToIndex(index, { align: 'auto' })
+  }, [rows, virtual])
 
   // Trocar de aba ou de busca limpa o que não está mais à vista.
   useEffect(() => {
@@ -140,19 +222,7 @@ export function Sidebar(p: Props): React.JSX.Element {
         </button>
       </div>
 
-      {tags.length > 0 && (
-        <div className="tag-bar" role="group" aria-label={t.tags.filter}>
-          <Tag size={14} strokeWidth={1.75} aria-hidden />
-          {tags.map(({ tag, count }) => {
-            const on = p.tag?.toLowerCase() === tag.toLowerCase()
-            return (
-              <button key={tag} className={`tag-chip${on ? ' on' : ''}`} aria-pressed={on} title={t.tags.count(count)} onClick={() => p.onTag(on ? null : tag)}>
-                {tag}
-              </button>
-            )
-          })}
-        </div>
-      )}
+      <TagBar tags={tags} active={p.tag} onTag={p.onTag} />
 
       {p.tab === 'meetings' && span && (
         <div className="guide" aria-label={t.rail.range}>
@@ -161,41 +231,55 @@ export function Sidebar(p: Props): React.JSX.Element {
         </div>
       )}
 
-      <nav className="list" aria-label={p.tab === 'meetings' ? t.rail.meetings : t.rail.notes}>
-        {p.tab === 'meetings' &&
-          groups.map((g) => (
-            <section key={g.label}>
-              <h3 className="list-month">{g.label}</h3>
-              {g.items.map((item) => (
-                <MeetingRow
-                  key={item.path}
-                  item={item}
-                  months={t.months}
-                  selected={!picking && item.path === p.selected}
-                  picked={picking ? picked.has(item.path) : undefined}
-                  preview={p.preview}
-                  snippet={snippetFor(item)}
-                  onChoose={choose}
-                />
-              ))}
-            </section>
-          ))}
-        {p.tab === 'notes' &&
-          notes.map((item) => (
-            <button
-              key={item.path}
-              className={`row note-row${!picking && item.path === p.selected ? ' selected' : ''}${picked.has(item.path) ? ' picked' : ''}`}
-              onClick={() => choose(item.path)}
-              aria-pressed={picking ? picked.has(item.path) : undefined}
-            >
-              {picking ? <PickBox on={picked.has(item.path)} /> : pinnedSet.has(item.path) ? <Pin size={16} strokeWidth={1.75} aria-hidden /> : <FileText size={16} strokeWidth={1.75} aria-hidden />}
-              <span className="row-body">
-                <span className="row-title">{item.title}</span>
-                {snippetFor(item) && <span className="row-preview">{snippetFor(item)}</span>}
-              </span>
-            </button>
-          ))}
-        {<EmptyList tab={p.tab} query={query} tag={p.tag} empty={visible.length === 0} onNewNote={p.onNewNote} />}
+      <nav ref={listRef} className="list virtual" aria-label={p.tab === 'meetings' ? t.rail.meetings : t.rail.notes}>
+        <div className="list-inner" style={{ height: virtual.getTotalSize() }}>
+          {virtual.getVirtualItems().map((v) => {
+            const row = rows[v.index]
+            const sticky = stickyRef.current === v.index
+            return (
+              <div
+                key={v.key}
+                ref={virtual.measureElement}
+                data-index={v.index}
+                className={`list-cell${sticky ? ' sticky' : ''}`}
+                style={sticky ? undefined : { transform: `translateY(${v.start}px)` }}
+              >
+                {row.kind === 'head' ? (
+                  <GroupHead row={row} onToggle={() => toggleGroup(row.label, row.open)} />
+                ) : row.kind === 'meeting' ? (
+                  <MeetingRow
+                    item={row.item}
+                    months={t.months}
+                    selected={!picking && row.item.path === p.selected}
+                    picked={picking ? picked.has(row.item.path) : undefined}
+                    preview={p.preview}
+                    snippet={snippetFor(row.item)}
+                    onChoose={choose}
+                  />
+                ) : (
+                  <button
+                    className={`row note-row${!picking && row.item.path === p.selected ? ' selected' : ''}${picked.has(row.item.path) ? ' picked' : ''}`}
+                    onClick={() => choose(row.item.path)}
+                    aria-pressed={picking ? picked.has(row.item.path) : undefined}
+                  >
+                    {picking ? (
+                      <PickBox on={picked.has(row.item.path)} />
+                    ) : pinnedSet.has(row.item.path) ? (
+                      <Pin size={16} strokeWidth={1.75} aria-hidden />
+                    ) : (
+                      <FileText size={16} strokeWidth={1.75} aria-hidden />
+                    )}
+                    <span className="row-body">
+                      <span className="row-title">{row.item.title}</span>
+                      {snippetFor(row.item) && <span className="row-preview">{snippetFor(row.item)}</span>}
+                    </span>
+                  </button>
+                )}
+              </div>
+            )
+          })}
+        </div>
+        <EmptyList tab={p.tab} query={query} tag={p.tag} empty={rows.length === 0} onNewNote={p.onNewNote} />
       </nav>
 
       {!picking && <UpdateBanner />}
@@ -224,6 +308,26 @@ export function Sidebar(p: Props): React.JSX.Element {
         </div>
       )}
     </aside>
+  )
+}
+
+function GroupHead({ row, onToggle }: { row: Extract<Row, { kind: 'head' }>; onToggle: () => void }): React.JSX.Element {
+  const t = useT()
+  if (!row.toggles)
+    return (
+      <h3 className="list-month" aria-label={t.rail.groupCount(row.label, row.count)}>
+        <span>{row.label}</span>
+        <span className="list-count">{row.count}</span>
+      </h3>
+    )
+  return (
+    <h3 className="list-month">
+      <button className="list-toggle" aria-expanded={row.open} aria-label={t.rail.groupCount(row.label, row.count)} onClick={onToggle}>
+        <ChevronRight size={14} strokeWidth={2} className="list-chevron" aria-hidden />
+        <span>{row.label}</span>
+        <span className="list-count">{row.count}</span>
+      </button>
+    </h3>
   )
 }
 

@@ -36,6 +36,20 @@ export interface ListItem {
 export interface Group {
   label: string
   items: ListItem[]
+  /** Hoje, Ontem ou Esta semana (só quando a lista sabe a data de hoje). */
+  recent?: boolean
+}
+
+const dayNumber = (year: number, month: number, day: number): number => Math.floor(Date.UTC(year, month - 1, day) / 86_400_000)
+
+/** Hoje, Ontem, Esta semana (desde segunda) ou null, para as reuniões dos últimos dias. */
+function recentLabel(m: MeetingName, now: Date, t: Dict): string | null {
+  const today = dayNumber(now.getFullYear(), now.getMonth() + 1, now.getDate())
+  const day = dayNumber(m.year, m.month, m.day)
+  if (day === today) return t.rail.today
+  if (day === today - 1) return t.rail.yesterday
+  const monday = today - ((now.getDay() + 6) % 7)
+  return day >= monday && day < today ? t.rail.thisWeek : null
 }
 
 export function files(nodes: LibraryNode[]): LibraryNode[] {
@@ -45,8 +59,19 @@ export function files(nodes: LibraryNode[]): LibraryNode[] {
 const findFolder = (tree: LibraryNode[], name: string): LibraryNode[] =>
   tree.find((n) => n.kind === 'folder' && n.name === name)?.children ?? []
 
-/** Reuniões agrupadas por mês, mais recentes primeiro. */
-export function meetingGroups(tree: LibraryNode[], query: string, folders: Folders, t: Dict, inContent: Set<string> = new Set(), tag: string | null = null): Group[] {
+/**
+ * Reuniões agrupadas por mês, mais recentes primeiro. Com `now`, as dos últimos dias ficam
+ * antes, em Hoje, Ontem e Esta semana.
+ */
+export function meetingGroups(
+  tree: LibraryNode[],
+  query: string,
+  folders: Folders,
+  t: Dict,
+  inContent: Set<string> = new Set(),
+  tag: string | null = null,
+  now?: Date
+): Group[] {
   const q = query.trim().toLowerCase()
   const items = files(findFolder(tree, folders.meetings))
     .map((f) => {
@@ -59,10 +84,11 @@ export function meetingGroups(tree: LibraryNode[], query: string, folders: Folde
 
   const groups: Group[] = []
   for (const item of items) {
-    const label = item.meeting ? `${t.monthsLong[item.meeting.month - 1]} ${item.meeting.year}` : '—'
+    const recent = now && item.meeting ? recentLabel(item.meeting, now, t) : null
+    const label = recent ?? (item.meeting ? `${t.monthsLong[item.meeting.month - 1]} ${item.meeting.year}` : '—')
     const last = groups[groups.length - 1]
     if (last && last.label === label) last.items.push(item)
-    else groups.push({ label, items: [item] })
+    else groups.push({ label, items: [item], ...(recent ? { recent: true } : {}) })
   }
   return groups
 }

@@ -18,14 +18,18 @@ export const CHANGELOG: Release[] = [
         'Escolha o modelo de cada opção de resumo. No Copilot, a lista traz os modelos disponíveis para o seu login e o campo continua livre.',
         'O app avisa por voz: “Sua reunião está sendo gravada” ao começar e “Sua reunião foi encerrada” ao terminar (dá para desligar).',
         'A gravação encerra mais rápido quando a reunião acaba, mesmo com a janela do Teams ou a aba do Meet ainda abertas.',
-        'Sincronização entre computadores: dá para conectar com Enter, o aviso diz quando a URL ainda não foi conectada, os erros de login ficaram mais claros e os botões foram reorganizados.'
+        'Sincronização entre computadores: dá para conectar com Enter, o aviso diz quando a URL ainda não foi conectada, os erros de login ficaram mais claros e os botões foram reorganizados.',
+        'Pronto para anos de reuniões: a lista começa com Hoje, Ontem e Esta semana, os meses antigos ficam recolhidos com a contagem, e a lista e a busca continuam rápidas com milhares de notas.',
+        'A barra de tags mostra as mais usadas numa linha; o “+N” abre todas, com campo para procurar.'
       ],
       en: [
         'GitHub Copilot as a summary option: use the Copilot CLI, with its own sign-in or with a token saved in Settings.',
         'Pick the model for each summary option. For Copilot, the list shows the models available to your sign-in, and the field stays free-form.',
         'The app speaks up: “Your meeting is being recorded” when it starts and “Your meeting has ended” when it stops (you can turn it off).',
         'Recording stops sooner when the meeting ends, even with the Teams window or the Meet tab still open.',
-        'Sync between computers: connect with Enter, a notice shows when the address was not connected yet, sign-in errors are clearer and the buttons were rearranged.'
+        'Sync between computers: connect with Enter, a notice shows when the address was not connected yet, sign-in errors are clearer and the buttons were rearranged.',
+        'Ready for years of meetings: the list starts with Today, Yesterday and This week, older months fold up with their count, and the list and search stay fast with thousands of notes.',
+        'The tag bar shows your most used tags on one line; “+N” opens all of them, with a box to find one.'
       ]
     }
   },

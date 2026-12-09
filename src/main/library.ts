@@ -5,6 +5,7 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import type { Folders, LibraryNode } from '../shared/types'
 import { answerNoteBody, answerTitle, type AnswerNoteInput, type AnswerNoteLabels } from '../shared/answer-note'
 import { readTags } from '../shared/tags'
+import { mapLimit } from './limit'
 import { safeName, uniqueName } from './pipeline/filename'
 import { forgetOwnWrite, rememberOwnWrite } from './watcher'
 
@@ -36,29 +37,72 @@ async function head(file: string, bytes = 4096): Promise<string> {
   }
 }
 
-async function walk(root: string, dir: string, meetings: string): Promise<LibraryNode[]> {
-  const entries = await readdir(dir, { withFileTypes: true })
-  const nodes: LibraryNode[] = []
-  for (const e of entries) {
-    if (e.name.startsWith('.')) continue
-    const full = join(dir, e.name)
-    const path = toPosix(relative(root, full))
-    if (e.isDirectory()) nodes.push({ kind: 'folder', name: e.name, path, children: await walk(root, full, meetings) })
-    else if (e.name.toLowerCase().endsWith('.md')) {
-      const tags = readTags(await head(full))
-      nodes.push({ kind: 'file', name: e.name.replace(/\.md$/i, ''), path, modifiedAt: (await stat(full)).mtimeMs, ...(tags.length ? { tags } : {}) })
-    }
+/**
+ * Tags já lidas de cada nota, pela data de modificação e tamanho. Montar a lista de novo (a cada
+ * nota salva, sincronização ou foco na janela) só abre o arquivo que mudou, não a pasta inteira.
+ */
+const metaCache = new Map<string, { mtimeMs: number; size: number; tags: string[] }>()
+
+async function fileNode(root: string, full: string, name: string, seen: Set<string>): Promise<LibraryNode | null> {
+  const st = await stat(full).catch(() => null)
+  if (!st) return null
+  seen.add(full)
+  let meta = metaCache.get(full)
+  if (!meta || meta.mtimeMs !== st.mtimeMs || meta.size !== st.size) {
+    meta = { mtimeMs: st.mtimeMs, size: st.size, tags: readTags(await head(full)) }
+    metaCache.set(full, meta)
   }
+  const tags = meta.tags
+  return { kind: 'file', name: name.replace(/\.md$/i, ''), path: toPosix(relative(root, full)), modifiedAt: st.mtimeMs, ...(tags.length ? { tags } : {}) }
+}
+
+async function walk(root: string, dir: string, meetings: string, seen: Set<string>): Promise<LibraryNode[]> {
+  const entries = (await readdir(dir, { withFileTypes: true }).catch(() => [])).filter((e) => !e.name.startsWith('.'))
+  const folders: LibraryNode[] = []
+  for (const e of entries.filter((x) => x.isDirectory())) {
+    const full = join(dir, e.name)
+    folders.push({ kind: 'folder', name: e.name, path: toPosix(relative(root, full)), children: await walk(root, full, meetings, seen) })
+  }
+  const notes = entries.filter((e) => !e.isDirectory() && e.name.toLowerCase().endsWith('.md'))
+  const files = (await mapLimit(notes, 32, (e) => fileNode(root, join(dir, e.name), e.name, seen))).filter((n): n is LibraryNode => n !== null)
   // Pastas de data e reuniões: mais recentes primeiro. Notas: ordem alfabética.
   const inMeetings = toPosix(relative(root, dir)).startsWith(meetings)
-  return nodes.sort((a, b) =>
+  return [...folders, ...files].sort((a, b) =>
     inMeetings ? b.name.localeCompare(a.name, 'pt-BR', { numeric: true }) : a.name.localeCompare(b.name, 'pt-BR')
   )
 }
 
-export async function listTree(root: string, folders: Folders): Promise<LibraryNode[]> {
+async function buildTree(root: string, folders: Folders): Promise<LibraryNode[]> {
   await ensureRoot(root, folders)
-  return walk(root, root, folders.meetings)
+  const seen = new Set<string>()
+  const tree = await walk(root, root, folders.meetings, seen)
+  for (const key of metaCache.keys()) if (!seen.has(key)) metaCache.delete(key)
+  return tree
+}
+
+let running: Promise<LibraryNode[]> | null = null
+let queued: Promise<LibraryNode[]> | null = null
+let queuedArgs: [string, Folders] | null = null
+
+/**
+ * Pedidos que chegam enquanto a lista está sendo montada (várias notas mudando juntas numa
+ * sincronização) viram uma só leitura depois dessa, com a pasta mais recente pedida.
+ */
+export function listTree(root: string, folders: Folders): Promise<LibraryNode[]> {
+  if (!running) {
+    running = buildTree(root, folders).finally(() => (running = null))
+    return running
+  }
+  queuedArgs = [root, folders]
+  queued ??= running
+    .catch(() => undefined)
+    .then(() => {
+      const [r, f] = queuedArgs!
+      queued = null
+      queuedArgs = null
+      return listTree(r, f)
+    })
+  return queued
 }
 
 export async function readNote(root: string, rel: string): Promise<string> {

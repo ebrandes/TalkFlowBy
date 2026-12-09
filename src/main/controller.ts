@@ -22,6 +22,7 @@ import { captureScreen } from './screenshot'
 import { SHORTCUTS } from '../shared/shortcuts'
 import { readNote, writeNote } from './library'
 import { NotesWatcher } from './watcher'
+import { warmSearch } from './search'
 import { friendlyError } from './errors'
 import { summarize } from './pipeline/summarize'
 import { rebuildWithSummary, splitMeetingNote, transcriptForSummary } from './pipeline/resummarize'
@@ -124,6 +125,8 @@ export class Controller {
     this.sync.restart()
     this.summaryRetry.start()
     setTimeout(() => void this.summaryRetry.run(), 30_000)
+    // A primeira busca já encontra as notas lidas, sem esperar o disco.
+    setTimeout(() => void warmSearch(getSettings().rootDir).catch(() => undefined), 20_000)
     void this.pruneAudio()
     setInterval(() => void this.pruneAudio(), 6 * 60 * 60 * 1000)
   }
@@ -392,14 +395,19 @@ export class Controller {
     const live = this.live
     this.live = null
     const done = await this.store.finish()
+    // A gravação já acabou: a tela sai do "Gravando" na hora, sem esperar a transcrição ao vivo.
+    this.setRecording(false)
+    // Se a fila está parada, já mostra que a transcrição começou (a fila assume dali).
+    const showing = Boolean(done && live && this.queue.size === 0)
+    if (showing) this.setStatus({ stage: 'transcribing' })
     // Espera a rodada em curso gravar o progresso; o processamento final continua dali.
     await live?.stop()
-    this.setRecording(false)
     if (!done) return
     this.activity.add({ kind: 'rec-stop', app: done.session.origin, title: done.session.title, seconds: Math.round(done.durationSec) })
     // Gravação automática de poucos segundos: tela de teste, entrou e saiu. Vai para a Lixeira.
     if (done.session.auto && done.durationSec < MIN_AUTO_SEC) {
       await shell.trashItem(done.session.dir).catch(() => undefined)
+      if (showing) this.setStatus({ stage: 'idle' })
       return
     }
     const meta = JSON.parse(await readFile(join(done.session.dir, 'meta.json'), 'utf8'))
