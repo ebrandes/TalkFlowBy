@@ -150,7 +150,7 @@ export async function askCopilot(prompt: string, opts: AiOptions, timeoutMs: num
   } catch (err) {
     const msg = (err as Error).message
     // Tempo esgotado segue com a mensagem própria; o resto vira "falhou: motivo", com o texto do próprio Copilot.
-    throw new Error(msg === (timeoutMessage ?? DEFAULT_TIMEOUT_MESSAGE) ? msg : `GitHub Copilot CLI failed: ${msg}`)
+    throw new Error(msg === (timeoutMessage ?? DEFAULT_TIMEOUT_MESSAGE) ? msg : `GitHub Copilot CLI failed: ${msg}`, { cause: err })
   }
   const text = out.trim()
   if (!text) throw new Error('GitHub Copilot CLI returned an empty answer.')
