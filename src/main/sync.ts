@@ -91,9 +91,16 @@ export function gitRunner(git: string, cwd: string): GitRunner {
 /** Erros que a pessoa consegue resolver, em vez do texto cru do Git. */
 export function friendlyGitError(stderr: string): string {
   const s = stderr.toLowerCase()
-  if (/authentication failed|could not read username|permission denied|access denied|invalid username or password|terminal prompts disabled/.test(s)) return 'auth'
-  if (/repository not found|does not appear to be a git repository|not found/.test(s)) return 'not-found'
-  if (/could not resolve host|unable to access|network is unreachable|connection timed out|failed to connect/.test(s)) return 'offline'
+  // No Mac sem as ferramentas de desenvolvedor, /usr/bin/git é só um atalho que reclama disso.
+  if (/xcode-select|developer tools|no developer/.test(s)) return 'git-missing'
+  if (
+    /authentication failed|could not read username|could not read password|permission denied|access denied|invalid username or password|terminal prompts disabled|host key verification failed|returned error: (401|403)|requested url returned error: 40[13]/.test(
+      s
+    )
+  )
+    return 'auth'
+  if (/repository not found|does not appear to be a git repository|returned error: 404|repository .* not found/.test(s)) return 'not-found'
+  if (/could not resolve host|unable to access|network is unreachable|connection timed out|failed to connect|connection refused|operation timed out/.test(s)) return 'offline'
   return stderr.trim().split('\n').filter(Boolean).pop() ?? 'git-failed'
 }
 

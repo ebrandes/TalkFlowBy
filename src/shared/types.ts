@@ -73,7 +73,26 @@ export interface LibraryNode {
   children?: LibraryNode[]
 }
 
-export type SummaryProvider = 'auto' | 'claude-cli' | 'api'
+export type SummaryProvider = 'auto' | 'claude-cli' | 'api' | 'copilot'
+
+/** Modelo que a conta do Copilot pode usar. */
+export interface CopilotModel {
+  id: string
+  name: string
+}
+
+/** Resposta da lista de modelos: a lista, ou o motivo de não ter vindo (`no-token`, `unauthorized`, `empty`, `offline`…). */
+export type CopilotModelsResult = { ok: true; models: CopilotModel[] } | { ok: false; reason: string }
+
+/** Modelo escolhido para cada caminho do resumo; texto vazio = padrão. */
+export interface SummaryModels {
+  /** Apelido ou nome do modelo no Claude Code (`haiku`, `sonnet`, `opus`…). */
+  claude: string
+  /** Nome do modelo na API da Anthropic. */
+  api: string
+  /** Nome do modelo no Copilot CLI (`claude-haiku-4.5`, `gpt-5-mini`…). */
+  copilot: string
+}
 
 export type UiLang = 'en' | 'pt'
 
@@ -92,8 +111,14 @@ export interface Settings {
   hasApiKey: boolean
   /** Dias que o áudio fica guardado depois da nota pronta: 0 apaga na hora, -1 guarda para sempre. */
   audioDays: number
+  /** Token do GitHub para o Copilot CLI guardado no cofre; sem ele vale o login do próprio `copilot`. */
+  hasCopilotToken: boolean
+  /** Modelo de cada caminho; vazio usa o padrão (Claude Haiku). */
+  summaryModels: SummaryModels
   /** Transcrever durante a reunião, para a nota ficar pronta logo depois do fim. */
   liveTranscription: boolean
+  /** Fala "sua reunião está sendo gravada" ao começar e "foi encerrada" ao terminar. */
+  announceRecording: boolean
   detectMeetings: boolean
   /** Ao detectar uma reunião, grava sem perguntar. */
   autoRecord: boolean

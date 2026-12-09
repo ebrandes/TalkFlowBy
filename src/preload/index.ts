@@ -1,6 +1,6 @@
 import type { AnswerNoteInput } from '../shared/answer-note'
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { ActivityEvent, AskResult, FailedRecording, LibraryNode, ModelStatus, PipelineStatus, Settings, SyncStatus, Track } from '../shared/types'
+import type { ActivityEvent, AskResult, CopilotModelsResult, FailedRecording, LibraryNode, ModelStatus, PipelineStatus, Settings, SyncStatus, Track } from '../shared/types'
 import type { RecordingState, StartCommand, StartExtra } from '../shared/recording'
 
 type Unsubscribe = () => void
@@ -24,7 +24,9 @@ const api = {
   settings: {
     get: (): Promise<Settings> => ipcRenderer.invoke('settings:get'),
     update: (patch: Partial<Settings>): Promise<Settings> => ipcRenderer.invoke('settings:update', patch),
-    setApiKey: (key: string | null): Promise<Settings> => ipcRenderer.invoke('settings:setApiKey', key)
+    setApiKey: (key: string | null): Promise<Settings> => ipcRenderer.invoke('settings:setApiKey', key),
+    setCopilotToken: (token: string | null): Promise<Settings> => ipcRenderer.invoke('settings:setCopilotToken', token),
+    copilotModels: (): Promise<CopilotModelsResult> => ipcRenderer.invoke('copilot:models')
   },
   library: {
     tree: (): Promise<LibraryNode[]> => ipcRenderer.invoke('library:tree'),

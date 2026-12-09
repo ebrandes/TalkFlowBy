@@ -1,9 +1,9 @@
 import { readFile, stat } from 'node:fs/promises'
 import { relative, sep } from 'node:path'
 import Anthropic from '@anthropic-ai/sdk'
-import type { AskResult, SummaryProvider, UiLang } from '../shared/types'
+import type { AskResult, UiLang } from '../shared/types'
 import { resolveInside } from './library'
-import { API_MODEL, isolatedCliArgs, run } from './pipeline/summarize'
+import { apiModel, askCopilot, claudeModel, isolatedCliArgs, run, type AiOptions } from './pipeline/summarize'
 import { mdFiles } from './search'
 import { claudePath } from './setup/binaries'
 import { hasTag, readTags } from '../shared/tags'
@@ -12,9 +12,7 @@ const CLI_TIMEOUT_MS = 3 * 60_000
 /** Cerca de 100 mil tokens de notas: cabe com folga no Haiku e mantém a resposta rápida. */
 export const MAX_CONTEXT_CHARS = 400_000
 
-export interface AskOptions {
-  provider: SummaryProvider
-  apiKey?: string | null
+export interface AskOptions extends AiOptions {
   lang: UiLang
   /** Só as notas com esta tag (quando não é uma nota só). */
   tag?: string | null
@@ -107,18 +105,18 @@ export async function loadNotes(root: string, path: string | null, tag: string |
   return out
 }
 
-async function askWithCli(prompt: string, claude: string): Promise<string> {
-  const args = ['-p', 'Answer the question at the end of the standard input, using the notes before it.', '--model', 'haiku', '--output-format', 'json', ...isolatedCliArgs(ASK_SYSTEM_PROMPT)]
+async function askWithCli(prompt: string, claude: string, model: string): Promise<string> {
+  const args = ['-p', 'Answer the question at the end of the standard input, using the notes before it.', '--model', model, '--output-format', 'json', ...isolatedCliArgs(ASK_SYSTEM_PROMPT)]
   const stdout = await run(claude, args, prompt, CLI_TIMEOUT_MS, 'The answer took too long and was cancelled.')
   const out = JSON.parse(stdout) as { is_error?: boolean; result?: string }
   if (out.is_error) throw new Error(`Claude Code returned an error: ${out.result ?? 'no detail'}`)
   return (out.result ?? '').trim()
 }
 
-async function askWithApi(prompt: string, apiKey: string): Promise<string> {
+async function askWithApi(prompt: string, apiKey: string, model: string): Promise<string> {
   const client = new Anthropic({ apiKey })
   const msg = await client.messages.create({
-    model: API_MODEL,
+    model,
     max_tokens: 2048,
     system: ASK_SYSTEM_PROMPT,
     messages: [{ role: 'user', content: prompt }]
@@ -131,18 +129,19 @@ async function askWithApi(prompt: string, apiKey: string): Promise<string> {
 
 /** Mesmo caminho do resumo: assinatura do Claude Code primeiro, chave de API como reserva. */
 async function answer(prompt: string, opts: AskOptions): Promise<string> {
+  if (opts.provider === 'copilot') return askCopilot(`${ASK_SYSTEM_PROMPT}\n\n${prompt}`, opts, CLI_TIMEOUT_MS, 'The answer took too long and was cancelled.')
   const claude = opts.provider === 'api' ? null : await claudePath()
   const errors: string[] = []
   if (claude) {
     try {
-      return await askWithCli(prompt, claude)
+      return await askWithCli(prompt, claude, claudeModel(opts))
     } catch (err) {
       errors.push((err as Error).message)
     }
   } else if (opts.provider === 'claude-cli') {
     errors.push(opts.lang === 'pt' ? 'O Claude Code não foi encontrado neste computador.' : 'Claude Code was not found on this computer.')
   }
-  if (opts.provider !== 'claude-cli' && opts.apiKey) return askWithApi(prompt, opts.apiKey)
+  if (opts.provider !== 'claude-cli' && opts.apiKey) return askWithApi(prompt, opts.apiKey, apiModel(opts))
   if (!opts.apiKey && opts.provider !== 'claude-cli') errors.push(opts.lang === 'pt' ? 'Nenhuma chave de API salva.' : 'No API key saved.')
   throw new Error(errors.join(' '))
 }

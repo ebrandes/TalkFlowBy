@@ -105,6 +105,10 @@ describe('sincronização por Git', { timeout: 60_000 }, () => {
     expect(friendlyGitError('fatal: Authentication failed for https://github.com/x')).toBe('auth')
     expect(friendlyGitError('remote: Repository not found.')).toBe('not-found')
     expect(friendlyGitError('fatal: unable to access: Could not resolve host: github.com')).toBe('offline')
+    expect(friendlyGitError("fatal: unable to access 'https://github.com/x.git/': The requested URL returned error: 403")).toBe('auth')
+    expect(friendlyGitError('Host key verification failed.\nfatal: Could not read from remote repository.')).toBe('auth')
+    expect(friendlyGitError('xcode-select: note: No developer tools were found, requesting install.')).toBe('git-missing')
+    expect(friendlyGitError("fatal: unable to access 'https://github.com/x.git/': The requested URL returned error: 404")).toBe('not-found')
   })
 
   it('dá nome à cópia em conflito ao lado da original', () => {

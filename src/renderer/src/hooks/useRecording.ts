@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Dict } from '../../../shared/i18n'
 import { elapsedSec, IDLE, type RecordingState, type StartCommand } from '../../../shared/recording'
+import { speak } from '../lib/announce'
 import { recorder } from '../recorder'
 
 /** Som mais recente que isso indica que a chamada continua. */
@@ -26,7 +27,7 @@ export interface RecordingView {
 }
 
 /** Liga o gravador às ordens que chegam da bandeja, do aviso de reunião e do botão. */
-export function useRecording(t: Dict['recorder'], silenceMinutes: number): RecordingView {
+export function useRecording(t: Dict['recorder'], silenceMinutes: number, announce = false, lang = 'pt'): RecordingView {
   const [state, setState] = useState<RecordingState>(IDLE)
   const [elapsed, setElapsed] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -84,12 +85,26 @@ export function useRecording(t: Dict['recorder'], silenceMinutes: number): Recor
 
   const stopRef = useRef(stop)
   stopRef.current = stop
+  const wasRecording = useRef<boolean | null>(null)
+  const announceRef = useRef(announce)
+  announceRef.current = announce
+  const tRef = useRef(t)
+  tRef.current = t
+  const langRef = useRef(lang)
+  langRef.current = lang
 
   useEffect(() => {
     const api = window.talkflow.recording
-    void api.state().then(setState)
+    void api.state().then((s) => {
+      // O estado de quando a janela abriu não é uma mudança: só avisa o que acontecer daqui em diante.
+      if (wasRecording.current === null) wasRecording.current = s.recording
+      setState(s)
+    })
     const offs = [
       api.onState((s) => {
+        const was = wasRecording.current
+        wasRecording.current = s.recording
+        if (was !== null && was !== s.recording && announceRef.current) speak(s.recording ? tRef.current.announceStart : tRef.current.announceEnd, langRef.current)
         setState(s)
         if (!s.recording) setWarning(null)
       }),

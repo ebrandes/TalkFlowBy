@@ -11,10 +11,12 @@ export const START_AFTER_MS = 5_000
 export const END_AFTER_MS = 25_000
 /**
  * Com a janela da reunião ainda aberta, a chamada continua mesmo sem microfone: queda de
- * internet, reconexão, microfone trocado. No navegador a aba fica aberta depois de sair, então o limite é menor.
+ * internet, reconexão, microfone trocado. Mas o Teams e a aba do navegador costumam ficar abertos
+ * depois de desligar (a conversa da reunião, a tela "saiu"), então o limite é curto: quedas mais
+ * longas viram duas gravações, sem perder áudio, em vez de uma gravação que ninguém parou.
  */
-export const HOLD_APP_MS = 10 * 60_000
-export const HOLD_BROWSER_MS = 2 * 60_000
+export const HOLD_APP_MS = 90_000
+export const HOLD_BROWSER_MS = 60_000
 /** O microfone fechou por pelo menos isso e voltou noutra reunião: é outra chamada. */
 export const SWITCH_GAP_MS = 3_000
 /** Janelas que abriram até este tempo antes do microfone contam como a janela da reunião. */

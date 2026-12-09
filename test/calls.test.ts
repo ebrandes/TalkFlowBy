@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { callsInWindows, meetTitle, teamsTitle, type WindowInfo } from '../src/main/detector/calls'
-import { END_AFTER_MS, HOLD_BROWSER_MS, MeetingDetector, START_AFTER_MS, type CallInfo } from '../src/main/detector/index'
+import { END_AFTER_MS, HOLD_APP_MS, HOLD_BROWSER_MS, MeetingDetector, START_AFTER_MS, type CallInfo } from '../src/main/detector/index'
 import { parseWinReport } from '../src/main/detector/windows'
 import { SummaryRetry } from '../src/main/summary-retry'
 
@@ -87,8 +87,8 @@ describe('MeetingDetector com janelas', () => {
     const ev = record(d)
     const call = [main, win('Daily | Microsoft Teams')]
     let t = run(d, 0, START_AFTER_MS + 10_000, [teams], call)
-    // O Teams soltou o microfone reconectando, por 3 minutos, mas a janela continua lá.
-    t = run(d, t + 1000, t + 3 * 60_000, [], call)
+    // O Teams soltou o microfone reconectando, por um minuto, mas a janela continua lá.
+    t = run(d, t + 1000, t + 60_000, [], call)
     expect(ev).toEqual(['start:teams(Daily)'])
     // Voltou: mesma reunião, nada de nova chamada.
     t = run(d, t + 1000, t + 20_000, [teams], call)
@@ -129,6 +129,17 @@ describe('MeetingDetector com janelas', () => {
     d2.on('start', (c) => s2.push(c))
     run(d2, 0, START_AFTER_MS, [chrome], [win('Meet - abc-defg-hij - Google Chrome', 'chrome.exe')])
     expect(s2[0]).toMatchObject({ confident: true, appId: 'chrome' })
+  })
+
+  it('janela da reunião do Teams que fica aberta depois de desligar não segura a gravação por muito tempo', () => {
+    const d = new MeetingDetector()
+    const ev = record(d)
+    const call = [main, win('Daily | Microsoft Teams')]
+    let t = run(d, 0, START_AFTER_MS + 10_000, [teams], call)
+    t = run(d, t + 1000, t + HOLD_APP_MS - 5000, [], call)
+    expect(ev).toEqual(['start:teams(Daily)'])
+    run(d, t + 1000, t + 10_000, [], call)
+    expect(ev).toEqual(['start:teams(Daily)', 'end:teams(Daily)'])
   })
 
   it('aba do Meet aberta depois de sair: segura só por pouco tempo', () => {
