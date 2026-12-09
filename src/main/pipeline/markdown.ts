@@ -32,6 +32,15 @@ function yamlValue(value: string): string {
 
 type Doc = Dict['doc']
 
+/**
+ * Título da nota: o nome da reunião como está no Teams ou no Meet (é por ele que a pessoa
+ * procura depois). Sem nome na janela (Zoom, chamada avulsa, Meet só com o código), fica o
+ * assunto que o resumo escreveu.
+ */
+export function noteTitle(meta: Pick<MeetingMeta, 'title'>, summary: Pick<Summary, 'assunto'> | null): string {
+  return meta.title?.trim() || summary?.assunto.trim() || ''
+}
+
 function frontmatter(meta: MeetingMeta, d: Doc): string[] {
   const k = d.keys
   const out = ['---', `${k.date}: ${formatDateTime(meta.startedAt)}`, `${k.duration}: ${formatDuration(meta.durationSec)}`]
@@ -121,7 +130,7 @@ export function summaryParts(summary: Summary | null, d: Doc): string[] {
 
 /** Monta a nota da reunião. O formato é fixo; o modelo só fornece o conteúdo. */
 export function buildMeetingMarkdown(meta: MeetingMeta, summary: Summary | null, turns: Turn[], d: Doc = pt.doc, flow?: FlowBlock, shots: NoteShot[] = []): string {
-  const title = summary?.assunto.trim() || d.untitled
+  const title = noteTitle(meta, summary) || d.untitled
   const parts: string[] = [...frontmatter(meta, d), '', `# ${escapeInline(title)}`, '']
 
   parts.push(...summaryParts(summary, d))
