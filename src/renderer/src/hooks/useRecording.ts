@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Dict } from '../../../shared/i18n'
+import type { Dict, Lang } from '../../../shared/i18n'
 import { elapsedSec, IDLE, type RecordingState, type StartCommand } from '../../../shared/recording'
-import { speak } from '../lib/announce'
+import { announce as speakNotice } from '../lib/announce'
 import { recorder } from '../recorder'
 
 /** Som mais recente que isso indica que a chamada continua. */
@@ -27,7 +27,7 @@ export interface RecordingView {
 }
 
 /** Liga o gravador às ordens que chegam da bandeja, do aviso de reunião e do botão. */
-export function useRecording(t: Dict['recorder'], silenceMinutes: number, announce = false, lang = 'pt'): RecordingView {
+export function useRecording(t: Dict['recorder'], silenceMinutes: number, announce = false, lang: Lang = 'pt'): RecordingView {
   const [state, setState] = useState<RecordingState>(IDLE)
   const [elapsed, setElapsed] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -88,8 +88,6 @@ export function useRecording(t: Dict['recorder'], silenceMinutes: number, announ
   const wasRecording = useRef<boolean | null>(null)
   const announceRef = useRef(announce)
   announceRef.current = announce
-  const tRef = useRef(t)
-  tRef.current = t
   const langRef = useRef(lang)
   langRef.current = lang
 
@@ -104,7 +102,7 @@ export function useRecording(t: Dict['recorder'], silenceMinutes: number, announ
       api.onState((s) => {
         const was = wasRecording.current
         wasRecording.current = s.recording
-        if (was !== null && was !== s.recording && announceRef.current) speak(s.recording ? tRef.current.announceStart : tRef.current.announceEnd, langRef.current)
+        if (was !== null && was !== s.recording && announceRef.current) void speakNotice(s.recording ? 'start' : 'end', langRef.current)
         setState(s)
         if (!s.recording) setWarning(null)
       }),
