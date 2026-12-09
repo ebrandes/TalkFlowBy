@@ -22,3 +22,20 @@ export const WHISPER_MODELS: Record<TranscriptionQuality, WhisperModel> = {
 export function defaultQuality(platform: string, arch: string): TranscriptionQuality {
   return platform === 'darwin' && arch === 'arm64' ? 'best' : 'balanced'
 }
+
+/** Padrão e sugestões de modelo para o resumo, por caminho. O campo aceita qualquer outro nome. */
+export const SUMMARY_MODEL_DEFAULTS = { claude: 'haiku', api: 'claude-haiku-5-5', copilot: '' } as const
+export const SUMMARY_MODEL_OPTIONS = {
+  claude: ['haiku', 'sonnet', 'opus'],
+  api: ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'],
+  copilot: ['auto', 'claude-haiku-4.5', 'claude-sonnet-4.5', 'gpt-5-mini', 'gpt-5.1']
+} as const
+
+/**
+ * Nome de modelo aceito: letras, números e `. _ - : / [ ]`, sem começar com hífen (não pode virar
+ * opção da linha de comando). Texto inválido ou vazio volta como '' (padrão).
+ */
+export function cleanModel(raw: unknown): string {
+  const v = typeof raw === 'string' ? raw.trim() : ''
+  return /^[A-Za-z0-9][\w.:/[\]-]{0,79}$/.test(v) ? v : ''
+}

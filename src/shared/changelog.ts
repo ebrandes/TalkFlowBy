@@ -10,6 +10,26 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.7.0',
+    date: '2026-12-09',
+    notes: {
+      pt: [
+        'GitHub Copilot como opção de resumo: use o Copilot CLI, com o login dele ou com um token salvo nas Configurações.',
+        'Escolha o modelo de cada opção de resumo. No Copilot, a lista traz os modelos disponíveis para o seu login e o campo continua livre.',
+        'O app avisa por voz: “Sua reunião está sendo gravada” ao começar e “Sua reunião foi encerrada” ao terminar (dá para desligar).',
+        'A gravação encerra mais rápido quando a reunião acaba, mesmo com a janela do Teams ou a aba do Meet ainda abertas.',
+        'Sincronização entre computadores: dá para conectar com Enter, o aviso diz quando a URL ainda não foi conectada, os erros de login ficaram mais claros e os botões foram reorganizados.'
+      ],
+      en: [
+        'GitHub Copilot as a summary option: use the Copilot CLI, with its own sign-in or with a token saved in Settings.',
+        'Pick the model for each summary option. For Copilot, the list shows the models available to your sign-in, and the field stays free-form.',
+        'The app speaks up: “Your meeting is being recorded” when it starts and “Your meeting has ended” when it stops (you can turn it off).',
+        'Recording stops sooner when the meeting ends, even with the Teams window or the Meet tab still open.',
+        'Sync between computers: connect with Enter, a notice shows when the address was not connected yet, sign-in errors are clearer and the buttons were rearranged.'
+      ]
+    }
+  },
+  {
     version: '0.6.0',
     date: '2026-12-07',
     notes: {

@@ -3,15 +3,17 @@ import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { dict, langFromLocale } from '../shared/i18n'
-import { defaultQuality } from '../shared/models'
-import type { Settings } from '../shared/types'
+import { cleanModel, defaultQuality } from '../shared/models'
+import type { Settings, SummaryModels } from '../shared/types'
+import type { AiOptions } from './pipeline/summarize'
 import { followUiLanguage, repairedLanguage } from './language'
 import { migrateAudio } from './audio-retention'
 
-interface Stored extends Omit<Settings, 'hasApiKey'> {
+interface Stored extends Omit<Settings, 'hasApiKey' | 'hasCopilotToken'> {
   /** Até a 0.4.0: guardar o áudio (sim/não). Virou `audioDays`. */
   keepAudio?: boolean
   apiKeyEncrypted?: string
+  copilotTokenEncrypted?: string
   /** O idioma das reuniões já foi acertado com o do app (veja `migrateLanguage`). */
   languageMigrated?: boolean
 }
@@ -45,7 +47,9 @@ function defaults(): Stored {
     languageMigrated: true,
     summaryProvider: 'auto',
     audioDays: 30,
+    summaryModels: { claude: '', api: '', copilot: '' },
     liveTranscription: true,
+    announceRecording: true,
     pinned: [],
     detectMeetings: true,
     autoRecord: true,
@@ -104,13 +108,24 @@ async function save(next: Stored): Promise<void> {
 }
 
 export function getSettings(): Settings {
-  const { apiKeyEncrypted, languageMigrated: _, ...rest } = load()
-  return { ...rest, hasApiKey: Boolean(apiKeyEncrypted) }
+  const { apiKeyEncrypted, copilotTokenEncrypted, languageMigrated: _, ...rest } = load()
+  return { ...rest, hasApiKey: Boolean(apiKeyEncrypted), hasCopilotToken: Boolean(copilotTokenEncrypted) }
 }
 
-export async function updateSettings(patch: Partial<Omit<Settings, 'hasApiKey'>>): Promise<Settings> {
+/** Mantém só nomes de modelo válidos, completando o que faltar com o que já estava salvo. */
+function mergedModels(current: SummaryModels, patch: Partial<SummaryModels>): SummaryModels {
+  return {
+    claude: cleanModel(patch.claude ?? current.claude),
+    api: cleanModel(patch.api ?? current.api),
+    copilot: cleanModel(patch.copilot ?? current.copilot)
+  }
+}
+
+export async function updateSettings(patch: Partial<Omit<Settings, 'hasApiKey' | 'hasCopilotToken'>>): Promise<Settings> {
   const current = load()
-  await save({ ...current, ...followUiLanguage(current, patch) })
+  const next = { ...current, ...followUiLanguage(current, patch) }
+  if (patch.summaryModels) next.summaryModels = mergedModels(current.summaryModels, patch.summaryModels)
+  await save(next)
   if (patch.openAtLogin !== undefined && app.isPackaged) {
     app.setLoginItemSettings({ openAtLogin: patch.openAtLogin, args: ['--hidden'] })
   }
@@ -130,6 +145,19 @@ export async function setApiKey(key: string | null): Promise<Settings> {
   return getSettings()
 }
 
+/** O token do Copilot CLI (token fino do GitHub com a permissão "Copilot Requests") fica cifrado também. */
+export async function setCopilotToken(token: string | null): Promise<Settings> {
+  const current = load()
+  if (!token?.trim()) {
+    const { copilotTokenEncrypted: _, ...rest } = current
+    await save(rest)
+  } else {
+    if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure storage is not available on this system.')
+    await save({ ...current, copilotTokenEncrypted: safeStorage.encryptString(token.trim()).toString('base64') })
+  }
+  return getSettings()
+}
+
 /** Textos no idioma escolhido, para o processo principal (bandeja, avisos, notas). */
 export function tr(): ReturnType<typeof dict> {
   return dict(load().uiLanguage)
@@ -143,4 +171,20 @@ export function getApiKey(): string | null {
   } catch {
     return null
   }
+}
+
+export function getCopilotToken(): string | null {
+  const enc = load().copilotTokenEncrypted
+  if (!enc) return null
+  try {
+    return safeStorage.decryptString(Buffer.from(enc, 'base64'))
+  } catch {
+    return null
+  }
+}
+
+/** Tudo que o resumo e a pesquisa precisam saber do caminho escolhido: provedor, chaves e modelos. */
+export function aiOptions(): AiOptions {
+  const s = load()
+  return { provider: s.summaryProvider, apiKey: getApiKey(), copilotToken: getCopilotToken(), models: s.summaryModels }
 }

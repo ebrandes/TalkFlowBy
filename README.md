@@ -165,6 +165,15 @@ tags: [launch, acme]
     with your Claude account (uses your subscription, no extra cost). On Windows, use the
     native installer (`claude.exe`); the npm version is not detected. Or
   - an [Anthropic API key](https://console.anthropic.com/) (pay per use; a meeting costs cents).
+  - or [GitHub Copilot CLI](https://docs.github.com/copilot/concepts/agents/about-copilot-cli)
+    (`npm install -g @github/copilot`), signed in with `copilot login` or with a fine-grained
+    GitHub token ("Copilot Requests" permission) saved in Settings.
+
+  In Settings you can also pick the model for each option. For Copilot, the app lists the
+  models your GitHub sign-in can use (it reads them with the saved token, a `GH_TOKEN` /
+  `GITHUB_TOKEN` variable or `gh auth token`) and you can still type any model name. A sign-in
+  made only with `copilot login` is kept in the system keychain, which the app cannot read:
+  save a token in Settings or sign in with `gh auth login` to get the list.
 
   Without either, you still get the full transcript; only the summary is skipped.
 
@@ -215,7 +224,12 @@ prompt reminds you to tell the other participants.
   Credential Manager on Windows or an SSH key). Before the first sync it copies the whole
   folder to a backup in the app's data folder. Recording audio is never synced. If the same
   note was edited on two computers, this computer's version stays and the other is saved next
-  to it as `<note> (conflito …).md`, so nothing is lost.
+  to it as `<note> (conflito …).md`, so nothing is lost. Paste the address and press Enter (or
+  click Connect). The app cannot ask for a password, so first run `git ls-remote <address>` once
+  in a terminal and sign in, on each computer.
+- **Spoken notice.** When a recording starts the app says "Your meeting is being recorded", and
+  "Your meeting has ended" when it stops, using the voices of the operating system. Turn it off
+  in Settings.
 
 ## FAQ
 

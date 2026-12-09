@@ -1,6 +1,6 @@
 import type { AnswerNoteInput } from '../shared/answer-note'
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
-import type { Settings, Track } from '../shared/types'
+import type { CopilotModelsResult, Settings, Track } from '../shared/types'
 import { askNotes } from './ask'
 import { askMicrophone, readPermissions } from './capture'
 import type { Controller } from './controller'
@@ -9,7 +9,8 @@ import { searchNotes } from './search'
 import { audioClip, findSessionDir } from './playback'
 import { forgetPerson, learnNames, renameNotePath } from './voices/prints'
 import { join } from 'node:path'
-import { getApiKey, getSettings, setApiKey, tr, updateSettings } from './settings'
+import { listCopilotModels } from './copilot-models'
+import { aiOptions, getCopilotToken, getSettings, setApiKey, setCopilotToken, tr, updateSettings } from './settings'
 
 const root = (): string => getSettings().rootDir
 
@@ -32,12 +33,21 @@ export function registerIpc(c: Controller): void {
     return next
   })
   ipcMain.handle('settings:setApiKey', (_e, key: string | null) => setApiKey(key))
+  ipcMain.handle('copilot:models', async (): Promise<CopilotModelsResult> => {
+    try {
+      return { ok: true, models: await listCopilotModels(getCopilotToken()) }
+    } catch (err) {
+      const msg = (err as Error).message
+      return { ok: false, reason: /fetch failed|ENOTFOUND|ETIMEDOUT|timeout|aborted/i.test(msg) ? 'offline' : msg }
+    }
+  })
+  ipcMain.handle('settings:setCopilotToken', (_e, token: string | null) => setCopilotToken(token))
 
   ipcMain.handle('library:tree', () => lib.listTree(root(), getSettings().folders))
   ipcMain.handle('library:search', (_e, query: string) => searchNotes(root(), query))
   ipcMain.handle('ai:ask', (_e, question: string, path: string | null, tag?: string | null) => {
     const s = getSettings()
-    return askNotes(root(), question, path, { provider: s.summaryProvider, apiKey: getApiKey(), lang: s.uiLanguage, tag: typeof tag === 'string' ? tag : null })
+    return askNotes(root(), question, path, { ...aiOptions(), lang: s.uiLanguage, tag: typeof tag === 'string' ? tag : null })
   })
   ipcMain.handle('library:read', (_e, rel: string) => lib.readNote(root(), rel))
   // Toda mudança nas notas agenda uma sincronização (um minuto depois, para juntar as edições).

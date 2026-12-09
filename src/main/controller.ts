@@ -10,7 +10,7 @@ import { processRecording } from './pipeline/run'
 import { detectVoices } from './voices'
 import { matchVoices, rememberNote, VoiceStore } from './voices/prints'
 import { ProcessingQueue, RecordingStore } from './recording'
-import { getApiKey, getSettings, tr, updateSettings } from './settings'
+import { aiOptions, getSettings, tr, updateSettings } from './settings'
 import { WHISPER_MODELS, type WhisperModel } from '../shared/models'
 import { downloadModel, findModel } from './setup/models'
 import { whisperBinaries } from './setup/binaries'
@@ -33,7 +33,7 @@ import type { StartCommand } from '../shared/recording'
 /** Gravação automática mais curta que isso (segundos) não vira nota. */
 const MIN_AUTO_SEC = 20
 /** Conferências (a cada 15 s) com som ainda tocando antes de encerrar mesmo assim: 3 minutos. */
-const END_FORCE_TRIES = 12
+const END_FORCE_TRIES = 4
 /** Sem nenhum pedaço de áudio por este tempo, a janela que grava travou ou caiu. */
 export const STALL_MS = 30_000
 /** Tempo para a gravação pedida começar de fato antes de tentar de novo. */
@@ -442,7 +442,7 @@ export class Controller {
           voices: settings.separateVoices ? detectVoices : undefined,
           recognize: async (prints) => matchVoices(prints, (await this.voicePrints.read()).people),
           rememberVoices: async (rel, prints) => void (await this.voicePrints.update((f) => rememberNote(f, rel, prints))),
-          summary: { provider: settings.summaryProvider, apiKey: getApiKey() },
+          summary: aiOptions(),
           onStatus: (s) => this.setStatus(s),
           onSummaryFailed: (rel) => void this.summaryRetry.add(rel),
           // Gravação automática sem nenhuma fala (alguém deixou o Teams aberto): não vira nota vazia.
@@ -588,7 +588,7 @@ export class Controller {
       const md = await readNote(settings.rootDir, rel)
       const parts = splitMeetingNote(md)
       if (!parts || !parts.transcript.trim()) return { ok: false, error: tr().note.noTranscript }
-      const summary = await summarize(transcriptForSummary(parts.transcript), { provider: settings.summaryProvider, apiKey: getApiKey() })
+      const summary = await summarize(transcriptForSummary(parts.transcript), aiOptions())
       const next = rebuildWithSummary(parts, summary, settings.drawFlows)
       await writeNote(settings.rootDir, rel, next)
       return { ok: true, markdown: next }

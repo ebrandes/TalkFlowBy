@@ -66,6 +66,21 @@ export async function claudePath(): Promise<string | null> {
 }
 
 /**
+ * O GitHub Copilot CLI. Mesmo caso do Claude Code: instalado pelo npm no Windows o PATH só tem
+ * atalhos (`copilot.cmd`), e o `copilot.exe` de verdade fica no pacote da plataforma, ao lado do atalho.
+ */
+export async function copilotPath(): Promise<string | null> {
+  const direct = await findExecutable('copilot')
+  if (direct || !isWin) return direct
+  const platform = `copilot-win32-${process.arch === 'arm64' ? 'arm64' : 'x64'}`
+  for (const dir of searchDirs()) {
+    const exe = join(dir, 'node_modules', '@github', platform, 'copilot.exe')
+    if (await isExecutable(exe)) return exe
+  }
+  return null
+}
+
+/**
  * O Whisper a usar e, quando ele é o de GPU, o de CPU como reserva. No Windows o pacote leva os
  * dois: `whisper-cli-gpu.exe` (Vulkan, usa a placa de vídeo) e `whisper-cli.exe` (só processador).
  */

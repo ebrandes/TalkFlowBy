@@ -129,7 +129,10 @@ let settings: Settings = {
   summaryProvider: 'auto',
   hasApiKey: false,
   audioDays: 30,
+  hasCopilotToken: false,
+  summaryModels: { claude: '', api: '', copilot: '' },
   liveTranscription: true,
+  announceRecording: true,
   pinned: [],
   detectMeetings: true,
   autoRecord: true,
@@ -149,11 +152,13 @@ const stage = params.get('stage')
 
 window.talkflow = {
   platform: (params.get('platform') ?? 'darwin') as NodeJS.Platform,
-  appVersion: async () => '0.6.0',
+  appVersion: async () => '0.7.0',
   settings: {
     get: async () => settings,
     update: async (p) => (settings = { ...settings, ...p }),
-    setApiKey: async (k) => (settings = { ...settings, hasApiKey: Boolean(k) })
+    setApiKey: async (k) => (settings = { ...settings, hasApiKey: Boolean(k) }),
+    setCopilotToken: async (k) => (settings = { ...settings, hasCopilotToken: Boolean(k) }),
+    copilotModels: async () => ({ ok: true, models: [{ id: 'claude-haiku-4.5', name: 'Claude Haiku 4.5' }, { id: 'gpt-4.1', name: 'GPT-4.1' }] })
   },
   library: {
     tree: async () => tree(),
