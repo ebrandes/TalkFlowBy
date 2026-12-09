@@ -392,14 +392,19 @@ export class Controller {
     const live = this.live
     this.live = null
     const done = await this.store.finish()
+    // A gravação já acabou: a tela sai do "Gravando" na hora, sem esperar a transcrição ao vivo.
+    this.setRecording(false)
+    // Se a fila está parada, já mostra que a transcrição começou (a fila assume dali).
+    const showing = Boolean(done && live && this.queue.size === 0)
+    if (showing) this.setStatus({ stage: 'transcribing' })
     // Espera a rodada em curso gravar o progresso; o processamento final continua dali.
     await live?.stop()
-    this.setRecording(false)
     if (!done) return
     this.activity.add({ kind: 'rec-stop', app: done.session.origin, title: done.session.title, seconds: Math.round(done.durationSec) })
     // Gravação automática de poucos segundos: tela de teste, entrou e saiu. Vai para a Lixeira.
     if (done.session.auto && done.durationSec < MIN_AUTO_SEC) {
       await shell.trashItem(done.session.dir).catch(() => undefined)
+      if (showing) this.setStatus({ stage: 'idle' })
       return
     }
     const meta = JSON.parse(await readFile(join(done.session.dir, 'meta.json'), 'utf8'))
