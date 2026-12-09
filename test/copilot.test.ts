@@ -82,7 +82,7 @@ describe('Copilot CLI: resumo de ponta a ponta com um programa de mentira', () =
     const js = join(root, 'fake.js')
     await writeFile(
       js,
-      `let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const ok=d.includes('minha transcricao')&&process.argv.includes('--model')&&process.env.COPILOT_GITHUB_TOKEN==='tok';process.stdout.write('\`\`\`json\n'+JSON.stringify({assunto:ok?'Recebido':'Faltou',resumo:'r',topicos:[],decisoes:[],tarefas:[]})+'\n\`\`\`')})`
+      `let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const ok=d.includes('minha transcricao')&&process.argv.includes('--model')&&process.env.COPILOT_GITHUB_TOKEN==='tok';process.stdout.write('\`\`\`json\\n'+JSON.stringify({assunto:ok?'Recebido':'Faltou',resumo:'r',topicos:[],decisoes:[],tarefas:[]})+'\\n\`\`\`')})`
     )
     await writeFile(join(root, 'copilot'), `#!/bin/sh\nexec "${process.execPath}" "${js}" "$@"\n`)
     await chmod(join(root, 'copilot'), 0o755)
