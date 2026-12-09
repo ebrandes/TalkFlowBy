@@ -58,12 +58,16 @@ transcripts on someone else's server. TalkFlowBy does the useful part on your ma
   it is drawn as an image; without it, as a [Mermaid](https://mermaid.js.org) diagram that GitHub
   and Obsidian render.
 - **Finds anything.** Search looks inside every note, not just titles, ignoring accents.
+- **Built for years of meetings.** The list opens with Today, Yesterday and This week; older
+  months fold up with their count and open with a click. Only the rows on screen are drawn, and
+  the app keeps what it already read, so the list and search stay fast with thousands of notes.
 - **Play the moment.** Hover a line of the transcript and click ▶ to hear that part of the
   meeting, both sides mixed, while the audio is kept (30 days by default).
 - **Remembers voices.** Name "Others 1" once and the same person shows up by name in your next
   meetings. The voiceprint stays on your computer; forget it any time in Settings.
 - **Tags.** Tag meetings and notes by project or client (`tags: [acme]` in the note header,
-  like Obsidian), filter the list by tag and ask Claude only about one tag.
+  like Obsidian), filter the list by tag and ask Claude only about one tag. The bar shows your
+  most used tags; "+N" opens the rest, with a box to find one.
 - **Lives in your vault.** Point the notes folder at your Obsidian vault in Settings.
 - **Stays up to date.** Checks GitHub for new versions; on Windows it downloads and installs
   on restart.

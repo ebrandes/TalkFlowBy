@@ -99,6 +99,25 @@ files.set(
   `${F.notes}/${lang === 'en' ? 'Loose ideas' : 'Ideias soltas'}.md`,
   lang === 'en' ? '# Loose ideas\n\n- Try a violet cover\n- Ask about the 2027 budget\n' : '# Ideias soltas\n\n- Testar capa com fundo violeta\n- Perguntar sobre orçamento de 2027\n'
 )
+// ?many=2000 enche a lista com reuniões de exemplo, para ver como ela fica com muito uso.
+const many = Number(params.get('many') ?? 0)
+const mockTags = ['canal', 'P1', 'cliente-x', 'pagamentos', 'sprint', 'migração', 'onboarding', 'fornecedor', 'squad-a', 'squad-b', 'urgente', 'roadmap', 'bugs', 'contrato', 'design', 'vendas', 'rh', 'infra', 'qa', 'dados']
+for (let i = 0; i < many; i++) {
+  const d = new Date(Date.now() - Math.floor(i / 6) * 86_400_000)
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  const title = `${titles[i % titles.length]} ${i}`
+  const tg = [mockTags[i % mockTags.length], mockTags[(i * 7) % mockTags.length]]
+  files.set(`${F.meetings}/${y}/${m}/${y}-${m}-${day} ${String(8 + (i % 6) * 2).padStart(2, '0')}${sep}00 - ${title}.md`, `---
+tags: [${tg.join(', ')}]
+---
+
+# ${title}
+
+> Resumo ${i}
+`)
+}
 
 function tree(): LibraryNode[] {
   const root: LibraryNode[] = []

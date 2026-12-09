@@ -9,6 +9,10 @@ export const en = {
 
   rail: {
     pinned: 'Pinned',
+    today: 'Today',
+    yesterday: 'Yesterday',
+    thisWeek: 'This week',
+    groupCount: (label: string, n: number) => `${label}, ${n === 1 ? '1 meeting' : `${n} meetings`}`,
     newNote: 'New note',
     settings: 'Settings',
     search: 'Search notes',
@@ -444,7 +448,12 @@ export const en = {
     addFirst: 'Add tag',
     addHint: 'Tag this note by project, client…',
     placeholder: 'project, client…',
-    remove: (tag: string) => `Remove the tag ${tag}`
+    remove: (tag: string) => `Remove the tag ${tag}`,
+    more: (n: number) => `+${n}`,
+    showAll: 'Show all tags',
+    less: 'Less',
+    find: 'Find a tag',
+    noMatch: 'No tag found.'
   },
 
   play: {

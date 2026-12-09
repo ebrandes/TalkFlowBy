@@ -22,6 +22,7 @@ import { captureScreen } from './screenshot'
 import { SHORTCUTS } from '../shared/shortcuts'
 import { readNote, writeNote } from './library'
 import { NotesWatcher } from './watcher'
+import { warmSearch } from './search'
 import { friendlyError } from './errors'
 import { summarize } from './pipeline/summarize'
 import { rebuildWithSummary, splitMeetingNote, transcriptForSummary } from './pipeline/resummarize'
@@ -124,6 +125,8 @@ export class Controller {
     this.sync.restart()
     this.summaryRetry.start()
     setTimeout(() => void this.summaryRetry.run(), 30_000)
+    // A primeira busca já encontra as notas lidas, sem esperar o disco.
+    setTimeout(() => void warmSearch(getSettings().rootDir).catch(() => undefined), 20_000)
     void this.pruneAudio()
     setInterval(() => void this.pruneAudio(), 6 * 60 * 60 * 1000)
   }
