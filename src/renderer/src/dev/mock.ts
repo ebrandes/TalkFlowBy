@@ -171,7 +171,7 @@ const stage = params.get('stage')
 
 window.talkflow = {
   platform: (params.get('platform') ?? 'darwin') as NodeJS.Platform,
-  appVersion: async () => '0.7.0',
+  appVersion: async () => '0.7.1',
   settings: {
     get: async () => settings,
     update: async (p) => (settings = { ...settings, ...p }),
