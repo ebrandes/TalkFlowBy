@@ -10,6 +10,20 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.7.1',
+    date: '2026-12-09',
+    notes: {
+      pt: [
+        'O nome da reunião vindo do Teams no Windows não quebra mais os acentos (antes “Migração” virava “Migra�ao”).',
+        'Aviso por voz mais claro: sem voz em português instalada no sistema, o aviso sai em inglês com a voz inglesa, em vez de uma voz inglesa lendo português.'
+      ],
+      en: [
+        'Meeting names read from Teams on Windows keep their accents (“Migração” used to arrive as “Migra�ao”).',
+        'Clearer spoken notice: when the system has no voice in the app language, the notice is spoken in English with an English voice, instead of an English voice reading Portuguese.'
+      ]
+    }
+  },
+  {
     version: '0.7.0',
     date: '2026-12-09',
     notes: {

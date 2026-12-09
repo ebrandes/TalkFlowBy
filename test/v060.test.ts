@@ -168,7 +168,7 @@ describe('ouvir o trecho', () => {
 
 describe('novidades', () => {
   it('mostra só as versões depois da vista', () => {
-    expect(CHANGELOG[0].version).toBe('0.7.0')
+    expect(CHANGELOG[0].version).toBe('0.7.1')
     expect(releasesSince('0.6.0', '0.7.0').map((r) => r.version)).toEqual(['0.7.0'])
     expect(releasesSince('0.3.1', '0.6.0').map((r) => r.version)).toEqual(['0.6.0', '0.5.0', '0.4.0'])
     expect(releasesSince('0.7.0', '0.7.0')).toEqual([])

@@ -210,7 +210,9 @@ static class MicWatch {
     foreach (char c in s) {
       if (c == '"') sb.Append("\\\"");
       else if (c == '\\') sb.Append("\\\\");
-      else if (c < ' ') sb.Append("\\u").Append(((int)c).ToString("x4"));
+      // Tudo fora do ASCII sai escapado: a saída do console usa a página de código do Windows
+      // (850, 1252...), não UTF-8, e o "ç" de "Migração" chegava quebrado ao app.
+      else if (c < ' ' || c > '~') sb.Append("\\u").Append(((int)c).ToString("x4"));
       else sb.Append(c);
     }
     sb.Append('"');
